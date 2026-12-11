@@ -1390,6 +1390,8 @@ body {
 .case-imhit { --tone: 255, 122, 26; --tone-ink: #ffa866; }   /* the test dummy's safety orange */
 .case-hue { --tone: 61, 251, 216; --tone-ink: #7dfce5; }
 .case-loot { --tone: 255, 201, 77; --tone-ink: #ffd97a; }   /* gold */
+.case-tip { --tone: 125, 227, 195; --tone-ink: #9cecd3; }   /* mint */
+.case-mix { --tone: 255, 143, 184; --tone-ink: #ffb0cc; }   /* pink */
 
 .case-flip { grid-template-columns: 1.05fr 1fr; }
 .case-flip .case-visual { order: -1; }
@@ -1588,6 +1590,45 @@ body {
 .lootgrid .loose { transform: translate(26px, 30px) rotate(11deg); }
 .case:hover .lootgrid .loose { transform: none; }
 
+/* Tipping Point: a mobile that hangs askew until the card is hovered */
+.mobile { height: 300px; display: grid; place-content: center; }
+.mobile svg { width: min(320px, 72vw); overflow: visible; }
+.mobile .m-beam { stroke: #c9d3e0; stroke-width: 6; stroke-linecap: round; transition: stroke 0.5s; }
+.mobile .m-cord { stroke: rgba(255, 255, 255, 0.4); stroke-width: 1.5; }
+.mobile .m-top, .mobile .m-low { transition: transform 0.9s cubic-bezier(0.3, 1.7, 0.4, 1); }
+.mobile .m-top { transform: translate(160px, 52px) rotate(9deg); }
+.mobile .m-low { transform: translate(-110px, 70px) rotate(-17deg); }
+.mobile .m-w1 { fill: #f8cf52; }
+.mobile .m-w2 { fill: #f39a2f; }
+.mobile .m-w3 { fill: #e2541f; }
+.case:hover .mobile .m-top { transform: translate(160px, 52px) rotate(0deg); }
+.case:hover .mobile .m-low { transform: translate(-110px, 70px) rotate(0deg); }
+.case:hover .mobile .m-beam { stroke: rgb(var(--tone)); }
+
+/* Mix: the target and a near miss, which join when the card is hovered */
+.mixpot { height: 300px; display: grid; place-content: center; justify-items: center; gap: 22px; }
+.mixpot-pot {
+  display: flex;
+  gap: 8px;
+  width: 190px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow: 0 0 0 7px #1a2233, 0 0 0 8px rgba(255, 255, 255, 0.1), 0 24px 50px -18px rgba(0, 0, 0, 0.9);
+  transition: gap 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.mixpot-pot span { flex: 1; background: #58a877; transition: background-color 0.6s; }
+.mixpot-pot span + span { background: #8fb23f; }
+.case:hover .mixpot-pot { gap: 0; }
+.case:hover .mixpot-pot span + span { background: #58a877; }
+.mixpot-drops { display: flex; gap: 12px; }
+.mixpot-drops i {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.2), inset 0 3px 0 rgba(255, 255, 255, 0.35);
+}
+
 /* Squid: the live ledger from the Work page (positioned so it paints
    above the visual's glow) */
 .case-squid .ledger { position: relative; }
@@ -1713,5 +1754,5 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .seal-ring, .seal-squid, .now-dot, .mini-road .now { animation: none; }
-  .case-visual img, .swatch-bar, .lootgrid span, .case-cta .arrow, .tenet { transition: none; }
+  .case-visual img, .swatch-bar, .lootgrid span, .mobile .m-top, .mobile .m-low, .mobile .m-beam, .mixpot-pot, .mixpot-pot span, .case-cta .arrow, .tenet { transition: none; }
 }

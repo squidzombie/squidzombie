@@ -53,6 +53,19 @@ Private software, risen from the deep. Expect it to mutate.
   every day's puzzle, past ones included, so saved packs may no longer fit.
   Its card lives in `games/index.html`.
 
+- `games/tippingpoint/` — Tipping Point, a daily balance puzzle: hang the
+  weights on a mobile so every bar sits level. `core.js` builds each day's
+  mobile from the day number and checks it has exactly one answer.
+- `games/mix/` — Mix, a daily colour puzzle: four paints and a target colour,
+  matched by adding drops to a pot. `core.js` holds the paints, the mixing
+  rule and the day's recipe.
+- Loot Run, Tipping Point and Mix share one page shell (top bar, day picker,
+  result card, record, sound, sparks), copied into each `index.html` so every
+  game stays self-contained. A fix to the shell needs making in all three.
+  In each, changing `core.js` changes every day's puzzle, past ones included.
+  Never shuffle with `sort()` on random answers there: browsers disagree, and
+  players would get different puzzles.
+
 ## The logo
 
 The mark is a classic, symmetric squid: finned mantle, two eyes, three arms

@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Tipping Point — hang it level</title>
+  <meta name="description" content="A daily balance puzzle. Hang the weights on a mobile so every bar sits level. The bars lean as you go, and there is exactly one answer. A prototype.">
+  <meta property="og:title" content="Tipping Point">
+  <meta property="og:description" content="Hang the weights so every bar sits level. One answer a day.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://squidzombie.com/games/tippingpoint/">
+  <meta name="theme-color" content="#0a0d14">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <style>
+    :root {
+      --bg: #0a0d14;
+      --panel: #121826;
+      --well: #0c111b;
+      --line: rgba(255, 255, 255, 0.1);
+      --ink: #eef2f7;
+      --ink-dim: #8d99ab;
+      --accent: #7de3c3;
+      --accent-ink: #04241b;
+      --glow: rgba(125, 227, 195, 0.07);
+      --bad: #ff6b5e;
+    }
+    * { box-sizing: border-box; margin: 0; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      background:
+        radial-gradient(60rem 30rem at 50% -10rem, var(--glow), transparent 70%),
+        var(--bg);
+      color: var(--ink);
+      font-family: "Space Grotesk", system-ui, sans-serif;
+      font-size: 16px;
+      line-height: 1.5;
+      min-height: 100dvh;
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    [hidden] { display: none !important; }
+
+    .wrap {
+      max-width: 27rem;
+      margin: 0 auto;
+      padding: 0.5rem 16px calc(2rem + env(safe-area-inset-bottom));
+    }
+
+    /* ---- top ---- */
+    .bar { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+    .bar a, .bar button {
+      background: none; border: 0; padding: 0.5rem 0.3rem;
+      color: var(--ink-dim); text-decoration: none; font-size: 0.88rem;
+    }
+    .bar a:hover, .bar button:hover { color: var(--ink); }
+    .head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin: 0.1rem 0 0.6rem; }
+    h1 { font-weight: 700; font-size: 1.55rem; letter-spacing: -0.02em; line-height: 1.1; text-transform: uppercase; }
+    h1 em { font-style: normal; color: var(--accent); }
+    .picker { display: flex; align-items: center; gap: 0.2rem; font-size: 0.82rem; color: var(--ink-dim); }
+    .picker button {
+      background: none; border: 1px solid var(--line); border-radius: 999px;
+      width: 1.9rem; height: 1.9rem; line-height: 1; font-size: 1rem;
+    }
+    .picker button:disabled { opacity: 0.3; cursor: default; }
+    .picker b { color: var(--ink); min-width: 5.6rem; text-align: center; font-weight: 500; }
+    /* ---- score ---- */
+    .hud { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: 0.5rem; }
+    .hud small { display: block; color: var(--ink-dim); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; }
+    .big { font-size: 2rem; font-weight: 700; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; display: inline-block; transform-origin: left bottom; }
+    .big.bump { animation: bump 0.3s cubic-bezier(0.2, 1.6, 0.4, 1); }
+    @keyframes bump { 40% { transform: scale(1.14); } }
+    .hud .right { text-align: right; }
+    .hud .right b { font-size: 1.05rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+    .inspect { min-height: 2.2rem; display: flex; align-items: center; justify-content: center; font-size: 0.86rem; color: var(--ink-dim); text-align: center; }
+    #fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 40; }
+
+    /* ---- the mobile: an SVG rig, with the weights as buttons on top ---- */
+    .stage { position: relative; touch-action: manipulation; }
+    #rig { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+    #rig .cord { stroke: rgba(255, 255, 255, 0.35); stroke-width: 1.5; }
+    #rig .ceiling { stroke: rgba(255, 255, 255, 0.18); stroke-width: 3; stroke-linecap: round; }
+    #rig .beam { stroke: #c9d3e0; stroke-width: 5; stroke-linecap: round; transition: stroke 0.3s; }
+    #rig .notch { stroke: rgba(10, 13, 20, 0.55); stroke-width: 1.5; }
+    #rig .pivot { fill: #c9d3e0; stroke: var(--bg); stroke-width: 2; transition: fill 0.3s; }
+    #rig .eye { fill: var(--bg); stroke: #c9d3e0; stroke-width: 2; transition: stroke 0.15s, fill 0.15s; }
+    #rig .level .beam { stroke: var(--accent); }
+    #rig .level .pivot { fill: var(--accent); }
+    #rig .eye.aim { fill: var(--accent); stroke: var(--accent); }
+    .weight {
+      position: absolute; left: 0; top: 0; padding: 0; border: 0; border-radius: 50%;
+      display: grid; place-items: center; font-weight: 700; line-height: 1; color: #1c1206;
+      touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; will-change: transform; z-index: 2;
+      box-shadow: inset 0 -0.12em 0 rgba(0, 0, 0, 0.22), inset 0 0.1em 0 rgba(255, 255, 255, 0.45), 0 4px 6px rgba(0, 0, 0, 0.45);
+    }
+    .weight::before { content: ""; position: absolute; inset: -7px; border-radius: 50%; }   /* a bigger target for a thumb */
+    .weight.lift { z-index: 20; cursor: grabbing; box-shadow: inset 0 -0.12em 0 rgba(0, 0, 0, 0.22), inset 0 0.1em 0 rgba(255, 255, 255, 0.45), 0 16px 18px rgba(0, 0, 0, 0.5); }
+    .locked .weight { cursor: default; }
+    /* ---- buttons ---- */
+    .actions { display: flex; gap: 0.6rem; margin-top: 0.9rem; }
+    .btn {
+      border: 1px solid var(--line); background: var(--panel); border-radius: 14px;
+      padding: 0.85rem 1rem; font-weight: 500; white-space: nowrap;
+      transition: transform 0.12s, border-color 0.2s;
+    }
+    .btn:hover { border-color: rgba(255, 255, 255, 0.25); }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.4; cursor: default; transform: none; }
+    .btn-go { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+    .hint { min-height: 1.3rem; margin-top: 0.4rem; font-size: 0.82rem; color: var(--ink-dim); text-align: center; }
+    /* ---- result ---- */
+    .result {
+      margin-top: 1rem; padding: 1.2rem 1.1rem 1.1rem; text-align: center;
+      background: var(--panel); border: 1px solid var(--line); border-radius: 20px;
+      animation: rise 0.5s cubic-bezier(0.2, 1.3, 0.3, 1) both;
+    }
+    @keyframes rise { from { opacity: 0; transform: translateY(18px) scale(0.97); } }
+    .result .rank { font-size: 0.75rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
+    .result .pct { font-size: 3.4rem; font-weight: 700; line-height: 1.05; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+    .result .of { color: var(--ink-dim); font-size: 0.92rem; }
+    .result .of b { color: var(--ink); font-weight: 500; }
+    .result .actions { justify-content: center; flex-wrap: wrap; }
+    .result .next { margin-top: 0.8rem; font-size: 0.82rem; color: var(--ink-dim); }
+    .result .next b { color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+    dialog {
+      background: #131a28; color: var(--ink); border: 1px solid var(--line); border-radius: 18px;
+      padding: 1.25rem; width: min(26rem, calc(100vw - 32px)); margin: auto;
+    }
+    dialog::backdrop { background: rgba(3, 5, 10, 0.75); }
+    dialog h2 { font-size: 1.3rem; margin-bottom: 0.5rem; }
+    dialog p, dialog li { color: var(--ink-dim); font-size: 0.93rem; }
+    dialog ol { padding-left: 1.2rem; margin: 0.5rem 0; display: grid; gap: 0.35rem; }
+    dialog .btn { margin-top: 1rem; width: 100%; }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; text-align: center; margin: 0.75rem 0 0; font-size: 0.78rem; color: var(--ink-dim); }
+    .stats b { display: block; font-size: 1.5rem; color: var(--ink); font-variant-numeric: tabular-nums; }
+
+    footer { margin-top: 2.2rem; color: var(--ink-dim); font-size: 0.72rem; opacity: 0.8; text-align: center; line-height: 1.6; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    footer { margin-top: 2.2rem; color: var(--ink-dim); font-size: 0.72rem; opacity: 0.8; text-align: center; line-height: 1.6; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .result, .big.bump { animation: none; }
+      #rig .beam, #rig .pivot, #rig .eye { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="bar">
+      <a href="../">← Games</a>
+      <span>
+        <button type="button" id="sound" aria-pressed="true">Sound on</button>
+        <button type="button" id="open-stats">Record</button>
+        <button type="button" id="open-help">How to play</button>
+      </span>
+    </div>
+
+    <div class="head">
+      <h1>Tipping <em>Point</em></h1>
+      <div class="picker">
+        <button type="button" id="prev" aria-label="Previous puzzle">‹</button>
+        <b id="which"></b>
+        <button type="button" id="next" aria-label="Next puzzle">›</button>
+      </div>
+    </div>
+
+    <main>
+      <div class="hud">
+        <div><small>Moves</small><span class="big" id="moves">0</span></div>
+        <div class="right"><small>Perfect is</small><b id="par"></b></div>
+      </div>
+
+      <div class="stage" id="stage"><svg id="rig" aria-hidden="true"></svg></div>
+      <p class="inspect" id="inspect"></p>
+
+      <div class="actions" id="actions">
+        <button type="button" class="btn" id="reset">Take them all off</button>
+        <button type="button" class="btn" id="reveal" hidden>Show the answer</button>
+      </div>
+      <p class="hint" id="hint" aria-live="polite"></p>
+
+      <section class="result" id="result" hidden>
+        <p class="rank" id="rank"></p>
+        <p class="pct" id="score"></p>
+        <p class="of" id="of"></p>
+        <div class="actions">
+          <button type="button" class="btn btn-go" id="share">Share result</button>
+        </div>
+        <p class="hint" id="share-note" aria-live="polite"></p>
+        <p class="next" id="next-run"></p>
+      </section>
+      <p class="sr" id="say" aria-live="polite"></p>
+    </main>
+
+    <footer>
+      <p>A prototype. Everyone gets the same mobile each day, and it is checked to have exactly one answer. Your record stays in this browser.</p>
+    </footer>
+  </div>
+
+  <canvas id="fx" aria-hidden="true"></canvas>
+
+  <dialog id="help">
+    <h2>How to play</h2>
+    <ol>
+      <li>Drag every weight onto a hook so that <b>every bar hangs level</b>. The bars lean as you go, so you can see which side is too heavy.</li>
+      <li>A weight pulls harder the further it hangs from the middle: a 2 hung three notches out balances a 6 hung one notch out.</li>
+      <li>A hanging bar pulls on the bar above with the total of everything on it. The bars and cords weigh nothing.</li>
+    </ol>
+    <p>There is exactly one answer. Each weight you hang is a move, and a perfect game hangs each weight once. Dropping a weight on a full hook swaps the two.</p>
+    <p>With a keyboard: Tab to a weight, Enter to pick it up, left and right to choose a hook, Enter to hang it, Delete to take it off.</p>
+    <button type="button" class="btn btn-go" data-close>Got it</button>
+  </dialog>
+
+  <dialog id="stats">
+    <h2>Your record</h2>
+    <div class="stats">
+      <div><b id="s-played">0</b>played</div>
+      <div><b id="s-solved">0</b>solved</div>
+      <div><b id="s-perfect">0</b>perfect</div>
+      <div><b id="s-streak">0</b>day streak</div>
+    </div>
+    <button type="button" class="btn" data-close>Close</button>
+  </dialog>
+
+  <script src="core.js"></script>
+  <script>
+  (function () {
+    "use strict";
+    var KEY = "tippingpoint.v1";
+    var START = new Date(2026, 11, 11);          // puzzle 1 is this local date
+    var $ = function (id) { return document.getElementById(id); };
+    var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    // ---- storage: everything stays in this browser ----
+    function load() {
+      try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; }
+    }
+    function save() {
+      try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* private mode: play on without saving */ }
+    }
+    var store = load();
+    store.days = store.days || {};
+
+    function el(tag, cls, text) {
+      var n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (text != null) n.textContent = text;
+      return n;
+    }
+    function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+
+    // ---- sound and touch feedback ----
+    var ac = null;
+    function tone(f1, f2, dur, type, vol, delay) {
+      if (store.mute) return;
+      try {
+        ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+        if (ac.state === "suspended") ac.resume();
+        var t = ac.currentTime + (delay || 0), o = ac.createOscillator(), g = ac.createGain();
+        o.type = type; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+        g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+        o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur + 0.03);
+      } catch (e) { /* no audio here: play on silently */ }
+    }
+    function fanfare(n) { [523, 659, 784, 1047, 1319].slice(0, n).forEach(function (f, i) { tone(f, f, 0.22, "triangle", 0.14, i * 0.09); }); }
+    function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* not supported */ } }
+
+    // ---- one animation loop: the game's own step(), plus sparks ----
+    var fx = $("fx"), fxc = fx.getContext("2d"), sparks = [], dpr = 1, running = false, last = 0, dirty = false;
+    function sizeFx() {
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      fx.width = Math.round(window.innerWidth * dpr); fx.height = Math.round(window.innerHeight * dpr);
+    }
+    function burst(x, y, colour, n, power) {
+      if (calm) return;
+      for (var i = 0; i < n; i++) {
+        var a = Math.random() * Math.PI * 2, v = (0.35 + Math.random() * 0.65) * power;
+        sparks.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - power * 0.35, life: 1, fade: 1.6 + Math.random() * 1.4, r: 2 + Math.random() * 3, c: colour });
+      }
+      wake();
+    }
+    function wake() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(tick); } }
+    function tick(now) {
+      var dt = Math.min(0.034, (now - last) / 1000) || 0.016; last = now;
+      var busy = step(dt, now);
+      if (sparks.length || dirty) {
+        fxc.setTransform(dpr, 0, 0, dpr, 0, 0);
+        fxc.clearRect(0, 0, fx.width, fx.height);
+        for (var i = sparks.length - 1; i >= 0; i--) {
+          var s = sparks[i];
+          s.life -= s.fade * dt;
+          if (s.life <= 0) { sparks.splice(i, 1); continue; }
+          s.vy += 900 * dt; s.x += s.vx * dt; s.y += s.vy * dt;
+          fxc.globalAlpha = Math.min(1, s.life * 1.5);
+          fxc.fillStyle = s.c;
+          fxc.beginPath(); fxc.arc(s.x, s.y, s.r * (0.4 + s.life * 0.6), 0, Math.PI * 2); fxc.fill();
+        }
+        fxc.globalAlpha = 1;
+        dirty = sparks.length > 0;
+        busy = busy || dirty;
+      }
+      if (busy) requestAnimationFrame(tick); else running = false;
+    }
+    function party(box, colours, bursts) {       // sparks over an element
+      var r = box.getBoundingClientRect();
+      for (var i = 0; i < bursts; i++) (function (i) {
+        setTimeout(function () { burst(r.left + r.width * (0.2 + Math.random() * 0.6), r.top + r.height * (0.2 + Math.random() * 0.5), colours[i % colours.length], 26, 520); }, i * 170);
+      })(i);
+    }
+
+    // ---- which day ----
+    var day = 0;
+    function todayNum() {
+      var now = new Date(), d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      return Math.max(1, Math.round((d - START) / 86400000) + 1);
+    }
+    function numFromHash() {
+      var n = parseInt(location.hash.slice(1), 10);
+      return n >= 1 && n <= todayNum() ? n : null;
+    }
+    function header(n) {
+      $("which").textContent = (n === todayNum() ? "Today · " : "") + "No. " + n;
+      $("prev").disabled = n <= 1;
+      $("next").disabled = n >= todayNum();
+    }
+    var countTimer = 0;
+    function countdown() {                       // time until the next puzzle, shown on today's result
+      clearInterval(countTimer);
+      function show() {
+        var box = $("next-run");
+        box.textContent = "";
+        if (day !== todayNum()) return;
+        var now = new Date(), s = Math.max(0, Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) - now) / 1000));
+        function two(n) { return (n < 10 ? "0" : "") + n; }
+        box.appendChild(document.createTextNode("Next one in "));
+        box.appendChild(el("b", null, two((s / 3600) | 0) + ":" + two(((s / 60) | 0) % 60) + ":" + two(s % 60)));
+      }
+      show();
+      countTimer = setInterval(show, 1000);
+    }
+    function go(n) { history.replaceState(null, "", "#" + n); clearInterval(countTimer); start(n); window.scrollTo(0, 0); }
+    $("prev").addEventListener("click", function () { if (day > 1) go(day - 1); });
+    $("next").addEventListener("click", function () { if (day < todayNum()) go(day + 1); });
+    window.addEventListener("hashchange", function () { var n = numFromHash(); if (n && n !== day) { clearInterval(countTimer); start(n); } });
+
+    function share(text) {
+      var note = $("share-note");
+      function copied() { note.textContent = "Copied. Paste it anywhere."; }
+      function failed() { note.textContent = "Couldn’t copy. Select this instead: " + text.replace(/\n/g, " "); }
+      if (navigator.share && /Mobi|Android/i.test(navigator.userAgent)) {
+        navigator.share({ text: text }).catch(function (e) {
+          if (e && e.name === "AbortError") return;          // they closed the share sheet
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(copied, failed);
+          else failed();
+        });
+      } else if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(copied, failed);
+      } else { failed(); }
+    }
+
+    // ---- dialogs, the record, the sound switch ----
+    function show(d) { if (d.showModal) d.showModal(); else d.setAttribute("open", ""); }
+    Array.prototype.forEach.call(document.querySelectorAll("[data-close]"), function (b) {
+      b.addEventListener("click", function () { var d = b.closest("dialog"); if (d.close) d.close(); else d.removeAttribute("open"); });
+    });
+    $("open-help").addEventListener("click", function () { show($("help")); });
+    $("open-stats").addEventListener("click", function () {
+      var played = 0, solved = 0, perfect = 0, streak = 0;
+      Object.keys(store.days).forEach(function (n) {
+        var d = store.days[n];
+        if (!d.done) return;
+        played++; if (!d.gave) solved++; if (d.perfect) perfect++;
+      });
+      var t = todayNum(), n = store.days[t] && store.days[t].done ? t : t - 1;   // today still open keeps the streak alive
+      while (n >= 1 && store.days[n] && store.days[n].done && !store.days[n].gave) { streak++; n--; }
+      $("s-played").textContent = played;
+      $("s-solved").textContent = solved;
+      $("s-perfect").textContent = perfect;
+      $("s-streak").textContent = streak;
+      show($("stats"));
+    });
+    function soundLabel() {
+      $("sound").textContent = store.mute ? "Sound off" : "Sound on";
+      $("sound").setAttribute("aria-pressed", store.mute ? "false" : "true");
+    }
+    $("sound").addEventListener("click", function () { store.mute = !store.mute; save(); soundLabel(); if (!store.mute) tone(880, 1180, 0.05, "triangle", 0.08); });
+    soundLabel();
+    var T = window.TIPPING, NS = "http://www.w3.org/2000/svg";
+    var stage = $("stage"), rig = $("rig");
+    var puzzle = null, state = null, bars = [], slots = [], weights = [];
+    var locked = false, drag = null, carry = null, moves = 0;
+    var Wd = 0, u = 42, P0 = 42, TOPY = 12, BAND = 100, CORD = 18, rigH = 0;
+
+    function svg(tag, cls, parent) {
+      var n = document.createElementNS(NS, tag);
+      if (cls) n.setAttribute("class", cls);
+      (parent || rig).appendChild(n);
+      return n;
+    }
+    function set(n, attrs) { for (var k in attrs) n.setAttribute(k, attrs[k]); }
+    function X(col) { return Wd / 2 + (col - (puzzle.min + puzzle.max) / 2) * u; }
+    function radius(w) { return u * (0.3 + 0.017 * w.v); }
+    function hung() {                             // slot -> the weight on it
+      var on = [];
+      weights.forEach(function (w) { if (w.where === "hook") on[w.slot] = w.v; });
+      return on;
+    }
+    function at(slot) { for (var i = 0; i < weights.length; i++) if (weights[i].where === "hook" && weights[i].slot === slot) return weights[i]; return null; }
+
+    // ---- one day ----
+    function start(n) {
+      day = n;
+      puzzle = T.generate(n);
+      state = store.days[n] || (store.days[n] = { h: {}, moves: 0 });
+      locked = !!state.done; moves = state.moves || 0; drag = null; carry = null;
+      header(n);
+      weights.forEach(function (w) { w.el.remove(); });
+      bars = puzzle.bars.map(function (b) { return { d: b, a: 0, va: 0, px: 0, py: 0, level: false }; });
+      slots = [];
+      puzzle.bars.forEach(function (b) {
+        b.hooks.forEach(function (h) { if (h.child < 0) slots[h.slot] = { bar: b.id, d: h.d, x: 0, y: 0, eye: null }; });
+      });
+      weights = puzzle.weights.map(makeWeight);
+      Object.keys(state.h).forEach(function (s) {
+        var w = weights.filter(function (w) { return w.v === state.h[s] && w.where === "tray"; })[0];
+        if (w && slots[s] && !at(+s)) { w.where = "hook"; w.slot = +s; }
+      });
+      stage.classList.toggle("locked", locked);
+      $("par").textContent = puzzle.slots + " moves";
+      $("result").hidden = true;
+      $("hint").textContent = "";
+      measure();
+      var now = performance.now();
+      weights.forEach(function (w, k) {
+        w.x = w.tx; w.y = w.ty; w.s = 1;
+        if (!calm && w.where === "tray") { w.y = w.ty + 60; w.s = 0.2; w.wake = now + 150 + k * 60; }
+      });
+      hud(true);
+      if (locked) showResult(false);
+      wake();
+    }
+
+    function makeWeight(v) {
+      var b = el("button", "weight", String(v));
+      b.type = "button";
+      b.style.background = "radial-gradient(circle at 35% 28%, hsl(" + (50 - v * 4) + " 95% " + (74 - v * 2.5) + "%), hsl(" + (44 - v * 5) + " 88% " + (56 - v * 3) + "%))";
+      stage.appendChild(b);
+      var w = { v: v, el: b, where: "tray", slot: -1, x: 0, y: 0, vx: 0, vy: 0, s: 1, vs: 0, tx: 0, ty: 0, ts: 1, wake: 0, held: false, cord: null };
+      b.addEventListener("pointerdown", function (e) { down(e, w); });
+      b.addEventListener("keydown", function (e) { keys(e, w); });
+      b.addEventListener("blur", function () { if (carry && carry.w === w) cancelCarry(); });
+      return w;
+    }
+    function label(w) {
+      var s = slots[w.slot];
+      w.el.setAttribute("aria-label", "Weight " + w.v + ", " + (w.where === "hook"
+        ? "on bar " + (s.bar + 1) + ", " + Math.abs(s.d) + (s.d < 0 ? " left" : " right") + " of the middle" : "not hung"));
+    }
+
+    // ---- sizes, and the rig drawn to them ----
+    function measure() {
+      Wd = stage.clientWidth;
+      u = Math.min(46, Wd / (puzzle.max - puzzle.min + 1.5));
+      BAND = 2.45 * u; CORD = 0.42 * u;
+      var deepest = 0;
+      bars.forEach(function (b) { deepest = Math.max(deepest, b.d.band); });
+      rigH = P0 + deepest * BAND + 2.4 * u;
+      var perRow = Math.max(1, Math.floor(Wd / (u * 1.15))), rows = Math.ceil(weights.length / perRow);
+      stage.style.height = rigH + rows * u * 1.1 + 14 + "px";
+      set(rig, { width: Wd, height: rigH });
+
+      rig.textContent = "";
+      set(svg("line", "ceiling"), { x1: Wd * 0.2, y1: TOPY, x2: Wd * 0.8, y2: TOPY });
+      weights.forEach(function (w) { w.cord = svg("line", "cord"); });
+      bars.forEach(function (b) { b.cord = svg("line", "cord"); });
+      bars.forEach(function (b) {
+        var h = b.d.hooks, g = b.g = svg("g");
+        set(svg("line", "beam", g), { x1: h[0].d * u, y1: 0, x2: h[h.length - 1].d * u, y2: 0 });
+        for (var k = h[0].d; k <= h[h.length - 1].d; k++) if (k) set(svg("line", "notch", g), { x1: k * u, y1: -2.5, x2: k * u, y2: 2.5 });
+        set(svg("circle", "pivot", g), { cx: 0, cy: 0, r: 5 });
+        h.forEach(function (k) {
+          if (k.child < 0) { var eye = slots[k.slot].eye = svg("circle", "eye", g); set(eye, { cx: k.d * u, cy: 0, r: 4.5 }); }
+        });
+      });
+      weights.forEach(function (w) {
+        var r = radius(w);
+        w.el.style.width = w.el.style.height = r * 2 + "px";
+        w.el.style.fontSize = Math.max(12, r * 0.95) + "px";
+      });
+      wake();
+    }
+
+    // where every bar and hook is right now, given how far each bar has tipped
+    function pose() {
+      bars.forEach(function (b) {
+        var d = b.d;
+        if (d.parent < 0) { b.px = X(0); b.py = P0; b.hx = b.px; b.hy = TOPY; }
+        else {
+          var up = bars[d.parent], rad = up.a * Math.PI / 180, k = 0;
+          up.d.hooks.forEach(function (h) { if (h.child === d.id) k = h.d; });
+          b.hx = up.px + Math.cos(rad) * k * u; b.hy = up.py + Math.sin(rad) * k * u;
+          b.px = b.hx; b.py = b.hy + BAND * (d.band - up.d.band);
+        }
+        var r2 = b.a * Math.PI / 180;
+        d.hooks.forEach(function (h) {
+          if (h.child >= 0) return;
+          slots[h.slot].x = b.px + Math.cos(r2) * h.d * u; slots[h.slot].y = b.py + Math.sin(r2) * h.d * u;
+        });
+      });
+    }
+
+    function step(dt, now) {
+      var busy = false, on = hung();
+      bars.forEach(function (b) {                  // each bar swings towards its lean
+        var target = locked ? 0 : 12 * Math.tanh(T.torque(puzzle.bars, b.d.id, on) / 7);
+        if (calm) { b.a = target; b.va = 0; return; }
+        for (var i = 0; i < 2; i++) { b.va += ((target - b.a) * 46 - b.va * 5.2) * dt / 2; b.a += b.va * dt / 2; }
+        if (Math.abs(target - b.a) > 0.02 || Math.abs(b.va) > 0.05) busy = true; else { b.a = target; b.va = 0; }
+      });
+      pose();
+      var perRow = Math.max(1, Math.floor(Wd / (u * 1.15))), loose = weights.filter(function (w) { return w.where === "tray"; });
+      loose.forEach(function (w, i) {
+        var row = (i / perRow) | 0, inRow = Math.min(perRow, loose.length - row * perRow);
+        w.tx = Wd / 2 + ((i % perRow) - (inRow - 1) / 2) * u * 1.15; w.ty = rigH + 4 + (row + 0.5) * u * 1.1; w.ts = 1;
+      });
+      weights.forEach(function (w) {
+        var r = radius(w);
+        if (w.where === "hook") { w.tx = slots[w.slot].x; w.ty = slots[w.slot].y + CORD + r; w.ts = 1; }
+        if (w.wake > now) { busy = true; }
+        else if (calm) { w.x = w.tx; w.y = w.ty; w.s = w.ts; }
+        else {
+          var k = w.held ? 900 : 240, c = w.held ? 50 : 17;
+          for (var i = 0; i < 2; i++) {
+            var h = dt / 2;
+            w.vx += ((w.tx - w.x) * k - w.vx * c) * h; w.x += w.vx * h;
+            w.vy += ((w.ty - w.y) * k - w.vy * c) * h; w.y += w.vy * h;
+            w.vs += ((w.ts - w.s) * 340 - w.vs * 21) * h; w.s += w.vs * h;
+          }
+          if (w.held || Math.abs(w.tx - w.x) > 0.3 || Math.abs(w.ty - w.y) > 0.3 || Math.abs(w.vx) > 6 || Math.abs(w.vy) > 6 || Math.abs(w.ts - w.s) > 0.004) busy = true;
+          else { w.x = w.tx; w.y = w.ty; w.s = w.ts; w.vx = w.vy = w.vs = 0; }
+        }
+        w.el.style.transform = "translate3d(" + (w.x - r).toFixed(2) + "px," + (w.y - r).toFixed(2) + "px,0) scale(" + w.s.toFixed(4) + ")";
+        if (w.where === "hook") set(w.cord, { x1: slots[w.slot].x.toFixed(2), y1: slots[w.slot].y.toFixed(2), x2: w.x.toFixed(2), y2: (w.y - r * w.s).toFixed(2), visibility: "visible" });
+        else w.cord.setAttribute("visibility", "hidden");
+      });
+      bars.forEach(function (b) {
+        b.g.setAttribute("transform", "translate(" + b.px.toFixed(2) + " " + b.py.toFixed(2) + ") rotate(" + b.a.toFixed(3) + ")");
+        set(b.cord, { x1: b.hx.toFixed(2), y1: b.hy.toFixed(2), x2: b.px.toFixed(2), y2: b.py.toFixed(2) });
+      });
+      return busy;
+    }
+
+    // ---- the readouts ----
+    function hud(quiet) {
+      var on = hung(), left = 0;
+      weights.forEach(function (w) { if (w.where !== "hook") left++; label(w); });
+      bars.forEach(function (b) {
+        var was = b.level;
+        b.level = T.load(puzzle.bars, b.d.id, on) > 0 && T.torque(puzzle.bars, b.d.id, on) === 0;
+        b.g.setAttribute("class", b.level ? "level" : "");
+        if (b.level && !was && !quiet) tone(990, 1320, 0.18, "sine", 0.07, 0.12);
+      });
+      var m = $("moves");
+      if (m.textContent !== String(moves) && !quiet) { m.classList.remove("bump"); void m.offsetWidth; m.classList.add("bump"); }
+      m.textContent = moves;
+      $("actions").hidden = locked;
+      $("reset").disabled = left === weights.length;
+      $("reveal").hidden = moves < puzzle.slots * 2;
+      $("inspect").textContent = locked ? (state.gave ? "This is the one way it hangs level." : "Every bar level.")
+        : left ? "Hang every weight so each bar sits level." : "All hung, but something still leans.";
+      wake();
+    }
+    function say(text) { $("say").textContent = text; }
+    function aim(slot) { slots.forEach(function (s, i) { s.eye.setAttribute("class", "eye" + (i === slot ? " aim" : "")); }); }
+    function remember() {
+      state.h = {};
+      weights.forEach(function (w) { if (w.where === "hook") state.h[w.slot] = w.v; });
+      state.moves = moves;
+      save();
+    }
+
+    // ---- hanging a weight, or taking it off ----
+    function hang(w, slot, origin) {
+      var other = at(slot);
+      if (other && other !== w) {                 // a full hook: the two swap
+        if (origin.where === "hook") other.slot = origin.slot; else other.where = "tray";
+      }
+      w.where = "hook"; w.slot = slot; w.held = false; w.el.classList.remove("lift");
+      if (!(origin.where === "hook" && origin.slot === slot)) {
+        moves++;
+        tone(560 - w.v * 34, 300 - w.v * 16, 0.16, "sine", 0.26); buzz(8 + w.v);
+        w.vy += 260;                              // it drops onto the cord
+      }
+      remember(); hud();
+      say("Weight " + w.v + " hung. " + moves + " moves.");
+      if (T.level(puzzle.bars, puzzle.slots, hung())) win();
+    }
+    function unhang(w, quiet) {
+      w.where = "tray"; w.slot = -1; w.held = false; w.el.classList.remove("lift");
+      remember(); hud();
+      if (!quiet) tone(360, 240, 0.09, "triangle", 0.09);
+    }
+    function nearest(x, y) {                      // the hook a weight held here would go on
+      var best = -1, bd = u * 1.15;
+      slots.forEach(function (s, i) {
+        var d = Math.sqrt((s.x - x) * (s.x - x) + (s.y - y) * (s.y - y));
+        if (d < bd) { bd = d; best = i; }
+      });
+      return best;
+    }
+
+    // ---- dragging ----
+    function point(e) { var r = stage.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+    function down(e, w) {
+      if (locked || drag || e.button > 0) return;
+      if (carry) cancelCarry();
+      e.preventDefault();
+      var pt = point(e), touch = e.pointerType !== "mouse";
+      drag = { w: w, id: e.pointerId, origin: { where: w.where, slot: w.slot }, spot: -1,
+               ox: touch ? 0 : w.x - pt.x, oy: touch ? -(radius(w) + 30) : w.y - pt.y };   // on a phone it rides above the finger
+      w.where = "hand"; w.held = true; w.ts = 1.18; w.el.classList.add("lift");
+      tone(420, 640, 0.08, "triangle", 0.12); buzz(6);
+      hud(true);
+      follow(pt);
+    }
+    function follow(pt) {
+      var w = drag.w;
+      w.tx = pt.x + drag.ox; w.ty = pt.y + drag.oy;
+      drag.spot = nearest(w.tx, w.ty - radius(w) - CORD);
+      aim(drag.spot);
+      wake();
+    }
+    window.addEventListener("pointermove", function (e) { if (drag && e.pointerId === drag.id) follow(point(e)); });
+    function up(e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      var d = drag; drag = null; aim(-1);
+      if (e.type === "pointercancel") { if (d.origin.where === "hook") { d.w.where = "hook"; d.w.slot = d.origin.slot; d.w.held = false; d.w.el.classList.remove("lift"); hud(true); } else unhang(d.w, true); }
+      else if (d.spot >= 0) hang(d.w, d.spot, d.origin);
+      else unhang(d.w);
+    }
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+
+    // ---- keyboard: Enter picks up and hangs, left and right choose the hook ----
+    function keys(e, w) {
+      if (locked) return;
+      var k = e.key;
+      if (carry && carry.w === w) {
+        if (k === "ArrowLeft" || k === "ArrowRight") { carry.i = (carry.i + (k === "ArrowLeft" ? -1 : 1) + carry.list.length) % carry.list.length; hover(); }
+        else if (k === "Enter" || k === " ") { var c = carry; carry = null; aim(-1); hang(w, c.list[c.i], c.origin); }
+        else if (k === "Escape") cancelCarry();
+        else return;
+        e.preventDefault();
+        return;
+      }
+      if (k === "Enter" || k === " ") {
+        e.preventDefault();
+        var list = slots.map(function (s, i) { return i; }).sort(function (a, b) { return slots[a].x - slots[b].x || slots[a].y - slots[b].y; });
+        var from = w.where === "hook" ? list.indexOf(w.slot) : -1;
+        if (from < 0) for (var i = 0; i < list.length && from < 0; i++) if (!at(list[i])) from = i;
+        carry = { w: w, list: list, i: Math.max(0, from), origin: { where: w.where, slot: w.slot } };
+        w.where = "hand"; w.held = true; w.ts = 1.18; w.el.classList.add("lift");
+        hud(true); hover();
+        say("Weight " + w.v + " picked up. Left and right choose a hook, Enter hangs it.");
+      } else if ((k === "Delete" || k === "Backspace") && w.where === "hook") { e.preventDefault(); unhang(w); }
+    }
+    function hover() {
+      var s = slots[carry.list[carry.i]], w = carry.w;
+      w.tx = s.x; w.ty = s.y + CORD + radius(w) + 10;
+      aim(carry.list[carry.i]);
+      say("Bar " + (s.bar + 1) + ", " + Math.abs(s.d) + (s.d < 0 ? " left" : " right") + " of the middle" + (at(carry.list[carry.i]) ? ", holding " + at(carry.list[carry.i]).v : ""));
+      wake();
+    }
+    function cancelCarry() {
+      var c = carry; carry = null; aim(-1);
+      c.w.held = false; c.w.el.classList.remove("lift");
+      if (c.origin.where === "hook") { c.w.where = "hook"; c.w.slot = c.origin.slot; } else c.w.where = "tray";
+      hud(true);
+    }
+
+    $("reset").addEventListener("click", function () {
+      if (locked) return;
+      weights.forEach(function (w) { if (w.where === "hook") { w.where = "tray"; w.slot = -1; } });
+      remember(); hud(); tone(360, 240, 0.09, "triangle", 0.09);
+      say("All weights taken off.");
+    });
+    $("reveal").addEventListener("click", function () {
+      if (locked) return;
+      weights.forEach(function (w) { w.where = "hook"; w.slot = puzzle.answer.indexOf(w.v); });
+      state.gave = true;
+      finish(false);
+    });
+
+    // ---- the end ----
+    function win() { finish(true); }
+    function finish(solved) {
+      remember();
+      state.done = true; state.perfect = solved && moves === puzzle.slots;
+      save();
+      locked = true; stage.classList.add("locked");
+      hud(true);
+      showResult(true);
+    }
+    function showResult(fresh) {
+      var n = puzzle.slots, box = $("result");
+      box.hidden = false;
+      $("rank").textContent = state.gave ? "Answer shown" : moves === n ? "Perfect balance" : moves <= n + 2 ? "Steady hands" : moves <= n + 5 ? "Found its level" : "Wobbled there";
+      $("score").textContent = state.gave ? "—" : moves + " moves";
+      $("of").textContent = "A perfect game takes " + n + ".";
+      $("share").hidden = !!state.gave;
+      $("share-note").textContent = "";
+      if (fresh && !state.gave) {
+        fanfare(moves === n ? 5 : moves <= n + 2 ? 4 : 3);
+        buzz(moves === n ? [20, 60, 20, 60, 40] : 20);
+        party(stage, ["#7de3c3", "#ffffff", "#ffd27a"], moves === n ? 5 : 2);
+      }
+      if (fresh && !calm) setTimeout(function () { box.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, 400);
+      countdown();
+    }
+    $("share").addEventListener("click", function () {
+      share("Tipping Point #" + day + "\n⚖️ level in " + moves + " moves" + (moves === puzzle.slots ? ", a perfect game" : " (perfect is " + puzzle.slots + ")") + "\n"
+        + "squidzombie.com/games/tippingpoint/#" + day);
+    });
+
+    var resizeRaf = 0;
+    window.addEventListener("resize", function () {
+      cancelAnimationFrame(resizeRaf);
+      resizeRaf = requestAnimationFrame(function () { sizeFx(); measure(); });
+    });
+    sizeFx();
+    start(numFromHash() || todayNum());
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(measure);
+    if (!store.seen) { store.seen = 1; save(); show($("help")); }
+  })();
+  </script>
+</body>
+</html>

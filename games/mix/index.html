@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Mix — match the colour</title>
+  <meta name="description" content="A daily colour puzzle. Four paints and a target colour: add drops to the pot until your mix matches, in as few drops as you can. A prototype.">
+  <meta property="og:title" content="Mix">
+  <meta property="og:description" content="Four paints, one target colour. Match it in as few drops as you can.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://squidzombie.com/games/mix/">
+  <meta name="theme-color" content="#0a0d14">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <style>
+    :root {
+      --bg: #0a0d14;
+      --panel: #121826;
+      --well: #0c111b;
+      --line: rgba(255, 255, 255, 0.1);
+      --ink: #eef2f7;
+      --ink-dim: #8d99ab;
+      --accent: #ff8fb8;
+      --accent-ink: #2b0716;
+      --glow: rgba(255, 143, 184, 0.07);
+      --bad: #ff6b5e;
+    }
+    * { box-sizing: border-box; margin: 0; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      background:
+        radial-gradient(60rem 30rem at 50% -10rem, var(--glow), transparent 70%),
+        var(--bg);
+      color: var(--ink);
+      font-family: "Space Grotesk", system-ui, sans-serif;
+      font-size: 16px;
+      line-height: 1.5;
+      min-height: 100dvh;
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    [hidden] { display: none !important; }
+
+    .wrap {
+      max-width: 27rem;
+      margin: 0 auto;
+      padding: 0.5rem 16px calc(2rem + env(safe-area-inset-bottom));
+    }
+
+    /* ---- top ---- */
+    .bar { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+    .bar a, .bar button {
+      background: none; border: 0; padding: 0.5rem 0.3rem;
+      color: var(--ink-dim); text-decoration: none; font-size: 0.88rem;
+    }
+    .bar a:hover, .bar button:hover { color: var(--ink); }
+    .head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin: 0.1rem 0 0.6rem; }
+    h1 { font-weight: 700; font-size: 1.55rem; letter-spacing: -0.02em; line-height: 1.1; text-transform: uppercase; }
+    h1 em { font-style: normal; color: var(--accent); }
+    .picker { display: flex; align-items: center; gap: 0.2rem; font-size: 0.82rem; color: var(--ink-dim); }
+    .picker button {
+      background: none; border: 1px solid var(--line); border-radius: 999px;
+      width: 1.9rem; height: 1.9rem; line-height: 1; font-size: 1rem;
+    }
+    .picker button:disabled { opacity: 0.3; cursor: default; }
+    .picker b { color: var(--ink); min-width: 5.6rem; text-align: center; font-weight: 500; }
+    /* ---- score ---- */
+    .hud { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: 0.5rem; }
+    .hud small { display: block; color: var(--ink-dim); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; }
+    .big { font-size: 2rem; font-weight: 700; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; display: inline-block; transform-origin: left bottom; }
+    .big.bump { animation: bump 0.3s cubic-bezier(0.2, 1.6, 0.4, 1); }
+    @keyframes bump { 40% { transform: scale(1.14); } }
+    .hud .right { text-align: right; }
+    .hud .right b { font-size: 1.05rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+    .inspect { min-height: 2.2rem; display: flex; align-items: center; justify-content: center; font-size: 0.86rem; color: var(--ink-dim); text-align: center; }
+    #fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 40; }
+
+    /* ---- the pot: the target on the left, your mix on the right ---- */
+    .pot {
+      position: relative; width: min(15rem, 62vw, 34dvh); aspect-ratio: 1; margin: 0.4rem auto 0; border-radius: 50%;
+      overflow: hidden; display: flex; gap: 6px; background: var(--bg);
+      box-shadow: 0 0 0 6px #1a2233, 0 0 0 7px var(--line), 0 30px 60px -24px rgba(0, 0, 0, 0.9);
+      transition: gap 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .half { flex: 1; transition: background-color 0.45s ease; }
+    .half.empty { background: repeating-linear-gradient(45deg, #1b2434 0 6px, #141b28 6px 12px) !important; }
+    .pot.matched { gap: 0; }
+    .pot.plop { animation: plop 0.35s cubic-bezier(0.2, 1.6, 0.4, 1); }
+    @keyframes plop { 35% { transform: scale(1.045); } }
+    .sides { display: flex; justify-content: center; gap: 4.5rem; margin-top: 0.7rem; font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-dim); }
+    .match { text-align: center; font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 0.1rem; }
+    .match small { font-size: 0.8rem; font-weight: 400; color: var(--ink-dim); margin-left: 0.3rem; }
+
+    /* what is in the pot: tap a drop to take it out */
+    .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem; min-height: 2.2rem; margin: 0.6rem 0 0.2rem; }
+    .chip {
+      width: 2rem; height: 2rem; border-radius: 50% 50% 50% 50% / 62% 62% 42% 42%; border: 0; padding: 0;
+      box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.2), inset 0 2px 0 rgba(255, 255, 255, 0.35);
+      animation: pop 0.3s cubic-bezier(0.2, 1.6, 0.4, 1) both; transition: transform 0.12s;
+    }
+    .chip:hover { transform: scale(1.1); }
+    @keyframes pop { from { transform: scale(0); } }
+    .chips i { font-style: normal; font-size: 0.86rem; color: var(--ink-dim); align-self: center; }
+
+    .paints { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; margin-top: 0.5rem; }
+    .paint {
+      display: grid; justify-items: center; gap: 0.35rem; padding: 0.7rem 0.2rem 0.55rem;
+      background: var(--panel); border: 1px solid var(--line); border-radius: 16px; font-size: 0.8rem;
+      transition: transform 0.12s, border-color 0.2s;
+    }
+    .paint:hover { border-color: rgba(255, 255, 255, 0.25); }
+    .paint:active { transform: scale(0.95); }
+    .paint:disabled { opacity: 0.45; cursor: default; transform: none; }
+    .paint .blob {
+      width: 3rem; height: 3rem; border-radius: 50%;
+      box-shadow: inset 0 -5px 0 rgba(0, 0, 0, 0.2), inset 0 4px 0 rgba(255, 255, 255, 0.35), 0 6px 10px rgba(0, 0, 0, 0.4);
+    }
+    .paint .n { color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+    .flying {
+      position: fixed; left: 0; top: 0; width: 1.5rem; height: 1.5rem; margin: -0.75rem 0 0 -0.75rem; border-radius: 50%;
+      pointer-events: none; z-index: 30; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.2), inset 0 2px 0 rgba(255, 255, 255, 0.4);
+    }
+    /* ---- buttons ---- */
+    .actions { display: flex; gap: 0.6rem; margin-top: 0.9rem; }
+    .btn {
+      border: 1px solid var(--line); background: var(--panel); border-radius: 14px;
+      padding: 0.85rem 1rem; font-weight: 500; white-space: nowrap;
+      transition: transform 0.12s, border-color 0.2s;
+    }
+    .btn:hover { border-color: rgba(255, 255, 255, 0.25); }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.4; cursor: default; transform: none; }
+    .btn-go { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+    .hint { min-height: 1.3rem; margin-top: 0.4rem; font-size: 0.82rem; color: var(--ink-dim); text-align: center; }
+    /* ---- result ---- */
+    .result {
+      margin-top: 1rem; padding: 1.2rem 1.1rem 1.1rem; text-align: center;
+      background: var(--panel); border: 1px solid var(--line); border-radius: 20px;
+      animation: rise 0.5s cubic-bezier(0.2, 1.3, 0.3, 1) both;
+    }
+    @keyframes rise { from { opacity: 0; transform: translateY(18px) scale(0.97); } }
+    .result .rank { font-size: 0.75rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
+    .result .pct { font-size: 3.4rem; font-weight: 700; line-height: 1.05; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+    .result .of { color: var(--ink-dim); font-size: 0.92rem; }
+    .result .of b { color: var(--ink); font-weight: 500; }
+    .result .actions { justify-content: center; flex-wrap: wrap; }
+    .result .next { margin-top: 0.8rem; font-size: 0.82rem; color: var(--ink-dim); }
+    .result .next b { color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+    dialog {
+      background: #131a28; color: var(--ink); border: 1px solid var(--line); border-radius: 18px;
+      padding: 1.25rem; width: min(26rem, calc(100vw - 32px)); margin: auto;
+    }
+    dialog::backdrop { background: rgba(3, 5, 10, 0.75); }
+    dialog h2 { font-size: 1.3rem; margin-bottom: 0.5rem; }
+    dialog p, dialog li { color: var(--ink-dim); font-size: 0.93rem; }
+    dialog ol { padding-left: 1.2rem; margin: 0.5rem 0; display: grid; gap: 0.35rem; }
+    dialog .btn { margin-top: 1rem; width: 100%; }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; text-align: center; margin: 0.75rem 0 0; font-size: 0.78rem; color: var(--ink-dim); }
+    .stats b { display: block; font-size: 1.5rem; color: var(--ink); font-variant-numeric: tabular-nums; }
+
+    footer { margin-top: 2.2rem; color: var(--ink-dim); font-size: 0.72rem; opacity: 0.8; text-align: center; line-height: 1.6; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    footer { margin-top: 2.2rem; color: var(--ink-dim); font-size: 0.72rem; opacity: 0.8; text-align: center; line-height: 1.6; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .result, .big.bump { animation: none; }
+      .half, .pot.plop, .chip { transition: none; animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="bar">
+      <a href="../">← Games</a>
+      <span>
+        <button type="button" id="sound" aria-pressed="true">Sound on</button>
+        <button type="button" id="open-stats">Record</button>
+        <button type="button" id="open-help">How to play</button>
+      </span>
+    </div>
+
+    <div class="head">
+      <h1>M<em>i</em>x</h1>
+      <div class="picker">
+        <button type="button" id="prev" aria-label="Previous puzzle">‹</button>
+        <b id="which"></b>
+        <button type="button" id="next" aria-label="Next puzzle">›</button>
+      </div>
+    </div>
+
+    <main>
+      <div class="hud">
+        <div><small>Drops poured</small><span class="big" id="pours">0</span></div>
+        <div class="right"><small>Perfect is</small><b id="par"></b></div>
+      </div>
+
+      <div class="pot" id="pot" role="img" aria-label="The target colour beside your mix">
+        <div class="half" id="target"></div>
+        <div class="half empty" id="yours"></div>
+      </div>
+      <div class="sides" aria-hidden="true"><span>Target</span><span>Yours</span></div>
+      <p class="match" id="match" aria-live="polite"></p>
+
+      <div class="chips" id="chips" aria-label="Drops in the pot"></div>
+      <div class="paints" id="paints"></div>
+
+      <div class="actions" id="actions">
+        <button type="button" class="btn" id="reset">Empty the pot</button>
+        <button type="button" class="btn" id="reveal" hidden>Show the recipe</button>
+      </div>
+      <p class="hint" id="hint" aria-live="polite"></p>
+
+      <section class="result" id="result" hidden>
+        <p class="rank" id="rank"></p>
+        <p class="pct" id="score"></p>
+        <p class="of" id="of"></p>
+        <div class="actions">
+          <button type="button" class="btn btn-go" id="share">Share result</button>
+        </div>
+        <p class="hint" id="share-note" aria-live="polite"></p>
+        <p class="next" id="next-run"></p>
+      </section>
+      <p class="sr" id="say" aria-live="polite"></p>
+    </main>
+
+    <footer>
+      <p>A prototype. Everyone gets the same paints and target each day. Your record stays in this browser.</p>
+    </footer>
+  </div>
+
+  <canvas id="fx" aria-hidden="true"></canvas>
+
+  <dialog id="help">
+    <h2>How to play</h2>
+    <ol>
+      <li>The left half of the pot is the target colour. Tap a paint to add a drop to your half.</li>
+      <li>It mixes like paint: lemon and cobalt make green, white lifts a colour and black sinks it. Only the proportions matter, so one of each is the same colour as two of each.</li>
+      <li>Match the target exactly and the two halves join. Close is not enough: the match figure stops at 99% until the proportions are right.</li>
+    </ol>
+    <p>Every drop you pour counts, and a perfect game pours only the drops the recipe needs. Tap a drop under the pot to take it back out; that is free, but the pour still counts. The pot holds twelve drops.</p>
+    <button type="button" class="btn btn-go" data-close>Got it</button>
+  </dialog>
+
+  <dialog id="stats">
+    <h2>Your record</h2>
+    <div class="stats">
+      <div><b id="s-played">0</b>played</div>
+      <div><b id="s-solved">0</b>solved</div>
+      <div><b id="s-perfect">0</b>perfect</div>
+      <div><b id="s-streak">0</b>day streak</div>
+    </div>
+    <button type="button" class="btn" data-close>Close</button>
+  </dialog>
+
+  <script src="core.js"></script>
+  <script>
+  (function () {
+    "use strict";
+    var KEY = "mix.v1";
+    var START = new Date(2026, 11, 11);          // puzzle 1 is this local date
+    var $ = function (id) { return document.getElementById(id); };
+    var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    // ---- storage: everything stays in this browser ----
+    function load() {
+      try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; }
+    }
+    function save() {
+      try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* private mode: play on without saving */ }
+    }
+    var store = load();
+    store.days = store.days || {};
+
+    function el(tag, cls, text) {
+      var n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (text != null) n.textContent = text;
+      return n;
+    }
+    function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+
+    // ---- sound and touch feedback ----
+    var ac = null;
+    function tone(f1, f2, dur, type, vol, delay) {
+      if (store.mute) return;
+      try {
+        ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+        if (ac.state === "suspended") ac.resume();
+        var t = ac.currentTime + (delay || 0), o = ac.createOscillator(), g = ac.createGain();
+        o.type = type; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+        g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+        o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur + 0.03);
+      } catch (e) { /* no audio here: play on silently */ }
+    }
+    function fanfare(n) { [523, 659, 784, 1047, 1319].slice(0, n).forEach(function (f, i) { tone(f, f, 0.22, "triangle", 0.14, i * 0.09); }); }
+    function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* not supported */ } }
+
+    // ---- one animation loop: the game's own step(), plus sparks ----
+    var fx = $("fx"), fxc = fx.getContext("2d"), sparks = [], dpr = 1, running = false, last = 0, dirty = false;
+    function sizeFx() {
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      fx.width = Math.round(window.innerWidth * dpr); fx.height = Math.round(window.innerHeight * dpr);
+    }
+    function burst(x, y, colour, n, power) {
+      if (calm) return;
+      for (var i = 0; i < n; i++) {
+        var a = Math.random() * Math.PI * 2, v = (0.35 + Math.random() * 0.65) * power;
+        sparks.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - power * 0.35, life: 1, fade: 1.6 + Math.random() * 1.4, r: 2 + Math.random() * 3, c: colour });
+      }
+      wake();
+    }
+    function wake() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(tick); } }
+    function tick(now) {
+      var dt = Math.min(0.034, (now - last) / 1000) || 0.016; last = now;
+      var busy = step(dt, now);
+      if (sparks.length || dirty) {
+        fxc.setTransform(dpr, 0, 0, dpr, 0, 0);
+        fxc.clearRect(0, 0, fx.width, fx.height);
+        for (var i = sparks.length - 1; i >= 0; i--) {
+          var s = sparks[i];
+          s.life -= s.fade * dt;
+          if (s.life <= 0) { sparks.splice(i, 1); continue; }
+          s.vy += 900 * dt; s.x += s.vx * dt; s.y += s.vy * dt;
+          fxc.globalAlpha = Math.min(1, s.life * 1.5);
+          fxc.fillStyle = s.c;
+          fxc.beginPath(); fxc.arc(s.x, s.y, s.r * (0.4 + s.life * 0.6), 0, Math.PI * 2); fxc.fill();
+        }
+        fxc.globalAlpha = 1;
+        dirty = sparks.length > 0;
+        busy = busy || dirty;
+      }
+      if (busy) requestAnimationFrame(tick); else running = false;
+    }
+    function party(box, colours, bursts) {       // sparks over an element
+      var r = box.getBoundingClientRect();
+      for (var i = 0; i < bursts; i++) (function (i) {
+        setTimeout(function () { burst(r.left + r.width * (0.2 + Math.random() * 0.6), r.top + r.height * (0.2 + Math.random() * 0.5), colours[i % colours.length], 26, 520); }, i * 170);
+      })(i);
+    }
+
+    // ---- which day ----
+    var day = 0;
+    function todayNum() {
+      var now = new Date(), d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      return Math.max(1, Math.round((d - START) / 86400000) + 1);
+    }
+    function numFromHash() {
+      var n = parseInt(location.hash.slice(1), 10);
+      return n >= 1 && n <= todayNum() ? n : null;
+    }
+    function header(n) {
+      $("which").textContent = (n === todayNum() ? "Today · " : "") + "No. " + n;
+      $("prev").disabled = n <= 1;
+      $("next").disabled = n >= todayNum();
+    }
+    var countTimer = 0;
+    function countdown() {                       // time until the next puzzle, shown on today's result
+      clearInterval(countTimer);
+      function show() {
+        var box = $("next-run");
+        box.textContent = "";
+        if (day !== todayNum()) return;
+        var now = new Date(), s = Math.max(0, Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) - now) / 1000));
+        function two(n) { return (n < 10 ? "0" : "") + n; }
+        box.appendChild(document.createTextNode("Next one in "));
+        box.appendChild(el("b", null, two((s / 3600) | 0) + ":" + two(((s / 60) | 0) % 60) + ":" + two(s % 60)));
+      }
+      show();
+      countTimer = setInterval(show, 1000);
+    }
+    function go(n) { history.replaceState(null, "", "#" + n); clearInterval(countTimer); start(n); window.scrollTo(0, 0); }
+    $("prev").addEventListener("click", function () { if (day > 1) go(day - 1); });
+    $("next").addEventListener("click", function () { if (day < todayNum()) go(day + 1); });
+    window.addEventListener("hashchange", function () { var n = numFromHash(); if (n && n !== day) { clearInterval(countTimer); start(n); } });
+
+    function share(text) {
+      var note = $("share-note");
+      function copied() { note.textContent = "Copied. Paste it anywhere."; }
+      function failed() { note.textContent = "Couldn’t copy. Select this instead: " + text.replace(/\n/g, " "); }
+      if (navigator.share && /Mobi|Android/i.test(navigator.userAgent)) {
+        navigator.share({ text: text }).catch(function (e) {
+          if (e && e.name === "AbortError") return;          // they closed the share sheet
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(copied, failed);
+          else failed();
+        });
+      } else if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(copied, failed);
+      } else { failed(); }
+    }
+
+    // ---- dialogs, the record, the sound switch ----
+    function show(d) { if (d.showModal) d.showModal(); else d.setAttribute("open", ""); }
+    Array.prototype.forEach.call(document.querySelectorAll("[data-close]"), function (b) {
+      b.addEventListener("click", function () { var d = b.closest("dialog"); if (d.close) d.close(); else d.removeAttribute("open"); });
+    });
+    $("open-help").addEventListener("click", function () { show($("help")); });
+    $("open-stats").addEventListener("click", function () {
+      var played = 0, solved = 0, perfect = 0, streak = 0;
+      Object.keys(store.days).forEach(function (n) {
+        var d = store.days[n];
+        if (!d.done) return;
+        played++; if (!d.gave) solved++; if (d.perfect) perfect++;
+      });
+      var t = todayNum(), n = store.days[t] && store.days[t].done ? t : t - 1;   // today still open keeps the streak alive
+      while (n >= 1 && store.days[n] && store.days[n].done && !store.days[n].gave) { streak++; n--; }
+      $("s-played").textContent = played;
+      $("s-solved").textContent = solved;
+      $("s-perfect").textContent = perfect;
+      $("s-streak").textContent = streak;
+      show($("stats"));
+    });
+    function soundLabel() {
+      $("sound").textContent = store.mute ? "Sound off" : "Sound on";
+      $("sound").setAttribute("aria-pressed", store.mute ? "false" : "true");
+    }
+    $("sound").addEventListener("click", function () { store.mute = !store.mute; save(); soundLabel(); if (!store.mute) tone(880, 1180, 0.05, "triangle", 0.08); });
+    soundLabel();
+    var M = window.MIX;
+    var puzzle = null, state = null, order = [], pours = 0, locked = false, landing = 0;
+
+    function counts() {
+      var c = [0, 0, 0, 0];
+      order.forEach(function (i) { c[i]++; });
+      return c;
+    }
+    function measure() { /* nothing here depends on the window's size */ }
+    function step() { return false; }             // only sparks animate on the shared loop
+
+    // ---- one day ----
+    function start(n) {
+      day = n;
+      puzzle = M.generate(n);
+      state = store.days[n] || (store.days[n] = { o: [], pours: 0 });
+      order = (state.o || []).slice(0, M.POT); pours = state.pours || 0; locked = !!state.done;
+      header(n);
+      $("par").textContent = puzzle.total + " drops";
+      $("target").style.backgroundColor = puzzle.targetHex;
+      var box = $("paints");
+      box.textContent = "";
+      puzzle.paints.forEach(function (p, i) {
+        var b = el("button", "paint");
+        b.type = "button";
+        var blob = el("span", "blob"); blob.style.background = p.hex;
+        b.appendChild(blob); b.appendChild(el("span", null, p.name)); b.appendChild(el("span", "n", "×0"));
+        b.addEventListener("click", function () { pour(i, b); });
+        box.appendChild(b);
+      });
+      $("result").hidden = true;
+      $("hint").textContent = "";
+      refresh(true);
+      if (locked) showResult(false);
+    }
+
+    function match(c) {                           // 0 to 99 while it is only close; 100 for the right proportions
+      var mine = M.mix(puzzle.paints, c);
+      if (!mine) return 0;
+      if (M.same(c, puzzle.recipe)) return 100;
+      return clamp(Math.round(100 * (1 - M.apart(puzzle.target, mine) / 0.4)), 0, 99);
+    }
+
+    // everything on screen, from what is in the pot
+    function refresh(quiet) {
+      var c = counts(), mine = M.mix(puzzle.paints, c), yours = $("yours"), pct = match(c);
+      yours.classList.toggle("empty", !mine);
+      if (mine) yours.style.backgroundColor = M.toHex(mine);
+      $("pot").classList.toggle("matched", pct === 100);
+      var m = $("match");
+      m.textContent = "";
+      if (mine) { m.appendChild(document.createTextNode(pct + "%")); m.appendChild(el("small", null, "match")); }
+      else m.appendChild(el("small", null, "Tap a paint to add a drop"));
+
+      var chips = $("chips"), had = chips.querySelectorAll(".chip").length;
+      chips.textContent = "";
+      order.forEach(function (i, k) {
+        var b = el("button", "chip");
+        b.type = "button"; b.style.background = puzzle.paints[i].hex;
+        if (k < had || quiet) b.style.animation = "none";
+        b.setAttribute("aria-label", "Take out a drop of " + puzzle.paints[i].name);
+        b.disabled = locked;
+        b.addEventListener("click", function () { takeOut(k); });
+        chips.appendChild(b);
+      });
+      if (!order.length) chips.appendChild(el("i", null, "The pot is empty."));
+
+      Array.prototype.forEach.call($("paints").children, function (b, i) {
+        b.querySelector(".n").textContent = "×" + c[i];
+        b.disabled = locked;
+        b.setAttribute("aria-label", "Add a drop of " + puzzle.paints[i].name + ". " + c[i] + " in the pot.");
+      });
+      var p = $("pours");
+      if (p.textContent !== String(pours) && !quiet) { p.classList.remove("bump"); void p.offsetWidth; p.classList.add("bump"); }
+      p.textContent = pours;
+      $("actions").hidden = locked;
+      $("reset").disabled = !order.length;
+      $("reveal").hidden = pours < puzzle.total * 2 + 4;
+    }
+    function remember() { state.o = order.slice(); state.pours = pours; save(); }
+
+    // ---- pouring: the drop flies from its paint into your half of the pot ----
+    function pour(i, button) {
+      if (locked) return;
+      if (order.length >= M.POT) { $("hint").textContent = "The pot is full. Take a drop out, or empty it."; tone(150, 110, 0.14, "square", 0.07); return; }
+      $("hint").textContent = "";
+      order.push(i); pours++;
+      remember();
+      var done = M.same(counts(), puzzle.recipe);
+      if (done) { locked = true; state.done = true; state.perfect = pours === puzzle.total; save(); }
+      tone(500 + i * 90, 760 + i * 90, 0.07, "triangle", 0.1); buzz(6);
+
+      var from = button.querySelector(".blob").getBoundingClientRect(), to = $("yours").getBoundingClientRect(), hex = puzzle.paints[i].hex;
+      var x0 = from.left + from.width / 2, y0 = from.top + from.height / 2, x1 = to.left + to.width * 0.45, y1 = to.top + to.height * 0.5;
+      function land() {
+        landing--;
+        var pot = $("pot");
+        pot.classList.remove("plop"); void pot.offsetWidth; pot.classList.add("plop");
+        burst(x1, y1, hex, 7, 190);
+        tone(240, 150, 0.12, "sine", 0.22);
+        refresh();
+        if (done && !landing) setTimeout(function () { showResult(true); }, 500);
+      }
+      landing++;
+      if (calm || !document.body.animate) { land(); return; }
+      var drop = el("span", "flying");
+      drop.style.background = hex;
+      document.body.appendChild(drop);
+      drop.animate([
+        { transform: "translate(" + x0 + "px," + y0 + "px) scale(1)" },
+        { transform: "translate(" + (x0 + x1) / 2 + "px," + (Math.min(y0, y1) - 70) + "px) scale(1.25)", offset: 0.5 },
+        { transform: "translate(" + x1 + "px," + y1 + "px) scale(0.7)" }
+      ], { duration: 380, easing: "cubic-bezier(0.3, 0, 0.7, 1)" }).onfinish = function () { drop.remove(); land(); };
+    }
+    function takeOut(k) {
+      if (locked) return;
+      order.splice(k, 1);
+      $("hint").textContent = "";
+      remember(); refresh(true);
+      tone(360, 240, 0.09, "triangle", 0.09);
+    }
+    $("reset").addEventListener("click", function () {
+      if (locked) return;
+      order = [];
+      $("hint").textContent = "";
+      remember(); refresh(true);
+      tone(360, 200, 0.12, "triangle", 0.09);
+    });
+    $("reveal").addEventListener("click", function () {
+      if (locked) return;
+      order = [];
+      puzzle.recipe.forEach(function (n, i) { for (var k = 0; k < n; k++) order.push(i); });
+      locked = true; state.done = true; state.gave = true; state.perfect = false;
+      remember(); refresh(true);
+      showResult(true);
+    });
+
+    // ---- the end ----
+    function recipeText() {
+      return puzzle.recipe.map(function (n, i) { return n ? n + " " + puzzle.paints[i].name : ""; }).filter(Boolean).join(" · ");
+    }
+    function showResult(fresh) {
+      var t = puzzle.total, box = $("result");
+      refresh(true);
+      box.hidden = false;
+      $("rank").textContent = state.gave ? "Recipe shown" : pours === t ? "Perfect mix" : pours <= t + 2 ? "A good eye" : pours <= t + 6 ? "Found the shade" : "Muddied through";
+      $("score").textContent = state.gave ? "—" : pours + " drops";
+      $("of").textContent = "The recipe: " + recipeText() + ".";
+      $("share").hidden = !!state.gave;
+      $("share-note").textContent = "";
+      if (fresh && !state.gave) {
+        fanfare(pours === t ? 5 : pours <= t + 2 ? 4 : 3);
+        buzz(pours === t ? [20, 60, 20, 60, 40] : 20);
+        party($("pot"), [puzzle.targetHex, "#ffffff", "#ff8fb8"], pours === t ? 5 : 2);
+      }
+      if (fresh && !calm) setTimeout(function () { box.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, 400);
+      countdown();
+    }
+    $("share").addEventListener("click", function () {
+      share("Mix #" + day + "\n🎨 matched in " + pours + " drops" + (pours === puzzle.total ? ", a perfect mix" : " (perfect is " + puzzle.total + ")") + "\n"
+        + "squidzombie.com/games/mix/#" + day);
+    });
+
+    var resizeRaf = 0;
+    window.addEventListener("resize", function () {
+      cancelAnimationFrame(resizeRaf);
+      resizeRaf = requestAnimationFrame(function () { sizeFx(); measure(); });
+    });
+    sizeFx();
+    start(numFromHash() || todayNum());
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(measure);
+    if (!store.seen) { store.seen = 1; save(); show($("help")); }
+  })();
+  </script>
+</body>
+</html>
