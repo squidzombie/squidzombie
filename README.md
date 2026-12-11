@@ -43,6 +43,16 @@ Private software, risen from the deep. Expect it to mutate.
   numpy; keep the cache folder outside the repo). The first three rows stay
   as puzzles 1 to 3; the rest are shuffled in a fixed order.
 
+- `games/lootrun/` — Loot Run, a daily packing puzzle: more loot than the
+  backpack holds, so pack the most valuable haul, then extract once to see
+  your score against the best possible. Hand-written, no build step.
+  `core.js` is the rules with no page in them: it builds each day's pile from
+  the day number and proves the best haul with an exact search, so there is no
+  puzzle list to maintain. `index.html` is the page: dragging, the spring
+  movement, sound, the record. Changing the generator in `core.js` changes
+  every day's puzzle, past ones included, so saved packs may no longer fit.
+  Its card lives in `games/index.html`.
+
 ## The logo
 
 The mark is a classic, symmetric squid: finned mantle, two eyes, three arms

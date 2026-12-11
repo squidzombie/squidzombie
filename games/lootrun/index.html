@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Loot Run — pack the richest bag</title>
+  <meta name="description" content="A daily packing puzzle. One backpack, too much loot. Fit in the most valuable haul you can, then extract and see how close you came to the best possible. A prototype.">
+  <meta property="og:title" content="Loot Run">
+  <meta property="og:description" content="One backpack, too much loot. Pack the richest haul you can, then extract.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://squidzombie.com/games/lootrun/">
+  <meta name="theme-color" content="#0a0d14">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+  <style>
+    :root {
+      --bg: #0a0d14;
+      --panel: #121826;
+      --well: #0c111b;
+      --line: rgba(255, 255, 255, 0.1);
+      --ink: #eef2f7;
+      --ink-dim: #8d99ab;
+      --gold: #ffc94d;
+      --gold-ink: #2a1c00;
+      --bad: #ff6b5e;
+    }
+    * { box-sizing: border-box; margin: 0; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      background:
+        radial-gradient(60rem 30rem at 50% -10rem, rgba(255, 201, 77, 0.08), transparent 70%),
+        var(--bg);
+      color: var(--ink);
+      font-family: "Space Grotesk", system-ui, sans-serif;
+      font-size: 16px;
+      line-height: 1.5;
+      min-height: 100dvh;
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+    [hidden] { display: none !important; }
+
+    .wrap {
+      max-width: 27rem;
+      margin: 0 auto;
+      padding: 0.5rem 16px calc(2rem + env(safe-area-inset-bottom));
+    }
+
+    /* ---- top ---- */
+    .bar { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+    .bar a, .bar button {
+      background: none; border: 0; padding: 0.5rem 0.3rem;
+      color: var(--ink-dim); text-decoration: none; font-size: 0.88rem;
+    }
+    .bar a:hover, .bar button:hover { color: var(--ink); }
+    .head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin: 0.1rem 0 0.6rem; }
+    h1 { font-weight: 700; font-size: 1.55rem; letter-spacing: -0.02em; line-height: 1.1; text-transform: uppercase; }
+    h1 em { font-style: normal; color: var(--gold); }
+    .picker { display: flex; align-items: center; gap: 0.2rem; font-size: 0.82rem; color: var(--ink-dim); }
+    .picker button {
+      background: none; border: 1px solid var(--line); border-radius: 999px;
+      width: 1.9rem; height: 1.9rem; line-height: 1; font-size: 1rem;
+    }
+    .picker button:disabled { opacity: 0.3; cursor: default; }
+    .picker b { color: var(--ink); min-width: 5.6rem; text-align: center; font-weight: 500; }
+
+    /* ---- score ---- */
+    .hud { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: 0.5rem; }
+    .hud small { display: block; color: var(--ink-dim); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; }
+    .gold { font-size: 2rem; font-weight: 700; line-height: 1; color: var(--gold); font-variant-numeric: tabular-nums; display: inline-block; transform-origin: left bottom; }
+    .gold i { font-style: normal; font-size: 0.5em; margin-left: 0.15em; opacity: 0.8; }
+    .gold.bump { animation: bump 0.3s cubic-bezier(0.2, 1.6, 0.4, 1); }
+    @keyframes bump { 40% { transform: scale(1.14); } }
+    .hud .right { text-align: right; }
+    .hud .right b { font-size: 1.05rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+
+    /* ---- the bag and the pile share one surface so loot can travel between them ---- */
+    .stage { position: relative; touch-action: manipulation; max-width: max(15rem, 48dvh); margin: 0 auto; }   /* short screens keep the pile in view */
+    .bag {
+      position: relative; width: 100%; aspect-ratio: 1;
+      padding: 8px; border-radius: 22px;
+      background: linear-gradient(160deg, #1a2233, #10151f);
+      box-shadow: inset 0 0 0 1px var(--line), inset 0 2px 0 rgba(255, 255, 255, 0.06), 0 30px 60px -30px rgba(0, 0, 0, 0.9);
+      display: grid; grid-template-columns: repeat(6, 1fr); grid-template-rows: repeat(6, 1fr);
+    }
+    .slot { position: relative; }
+    .slot::before {
+      content: ""; position: absolute; inset: 3px; border-radius: 9px;
+      background: var(--well); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+      transition: background 0.12s, box-shadow 0.12s;
+    }
+    .slot.shut::before {
+      background: repeating-linear-gradient(45deg, #1b2434 0 5px, #141b28 5px 10px);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+    }
+    .slot.ok::before { background: rgba(255, 201, 77, 0.22); box-shadow: inset 0 0 0 2px var(--gold); }
+    .slot.bad::before { background: rgba(255, 107, 94, 0.18); box-shadow: inset 0 0 0 2px var(--bad); }
+
+    .inspect {
+      min-height: 2.2rem; display: flex; align-items: center; justify-content: center; gap: 0.5rem;
+      font-size: 0.86rem; color: var(--ink-dim); text-align: center;
+    }
+    .inspect b { color: var(--ink); font-weight: 500; }
+    .inspect .dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; flex: none; }
+    .tray { min-height: 3rem; transition: height 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+    /* ---- loot ---- */
+    .piece {
+      position: absolute; left: 0; top: 0; padding: 0; border: 0; background: none;
+      touch-action: none; user-select: none; -webkit-user-select: none;
+      will-change: transform; z-index: 2; cursor: grab; border-radius: 12%;
+      filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.45));
+    }
+    .piece.lift { z-index: 20; cursor: grabbing; opacity: 0.93; filter: drop-shadow(0 18px 14px rgba(0, 0, 0, 0.55)); }
+    .piece.moving { z-index: 10; }
+    .locked .piece { cursor: default; }
+    .locked .piece.out { opacity: 0.55; }
+    .piece > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; pointer-events: none; }
+    .piece .ico, .piece .val {
+      position: absolute; transform: translate(-50%, -50%) rotate(var(--ca, 0deg)); pointer-events: none;
+    }
+    .piece .ico { width: 0.6em; height: 0.6em; }
+    .piece .ico svg { width: 100%; height: 100%; display: block; fill: none; stroke: #fff; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45)); }
+    .piece .val {
+      font-size: 0.3em; font-weight: 700; line-height: 1; color: #fff; font-variant-numeric: tabular-nums;
+      background: rgba(6, 10, 18, 0.42); border-radius: 0.5em; padding: 0.22em 0.4em 0.2em;
+    }
+    .piece.solo .ico { width: 0.46em; height: 0.46em; margin-top: -0.17em; }
+    .piece.solo .val { margin-top: 0.27em; font-size: 0.26em; }
+    .r-common    { --c1: #aeb9c6; --c2: #68758a; --dot: #aeb9c6; }
+    .r-uncommon  { --c1: #63e58f; --c2: #17965a; --dot: #63e58f; }
+    .r-rare      { --c1: #63b9ff; --c2: #2262d6; --dot: #63b9ff; }
+    .r-epic      { --c1: #c896ff; --c2: #7636e0; --dot: #c896ff; }
+    .r-legendary { --c1: #ffcf58; --c2: #ef5d1c; --dot: #ffb53d; }
+
+    #fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 40; }
+
+    /* ---- buttons ---- */
+    .actions { display: flex; gap: 0.6rem; margin-top: 0.9rem; }
+    .btn {
+      border: 1px solid var(--line); background: var(--panel); border-radius: 14px;
+      padding: 0.85rem 1rem; font-weight: 500; white-space: nowrap;
+      transition: transform 0.12s, border-color 0.2s;
+    }
+    .btn:hover { border-color: rgba(255, 255, 255, 0.25); }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.4; cursor: default; transform: none; }
+    .btn-go { background: var(--gold); border-color: var(--gold); color: var(--gold-ink); font-weight: 700; }
+    .hold {
+      flex: 1; position: relative; overflow: hidden; isolation: isolate;
+      touch-action: none; user-select: none; -webkit-user-select: none;
+    }
+    .hold::before {
+      content: ""; position: absolute; inset: 0; z-index: -1; background: #fff;
+      transform-origin: left; transform: scaleX(var(--hold, 0)); opacity: 0.55;
+    }
+    .hold.holding { transform: scale(0.98); }
+    .hint { min-height: 1.3rem; margin-top: 0.4rem; font-size: 0.82rem; color: var(--ink-dim); text-align: center; }
+
+    /* ---- result ---- */
+    .result {
+      margin-top: 1rem; padding: 1.2rem 1.1rem 1.1rem; text-align: center;
+      background: var(--panel); border: 1px solid var(--line); border-radius: 20px;
+      animation: rise 0.5s cubic-bezier(0.2, 1.3, 0.3, 1) both;
+    }
+    @keyframes rise { from { opacity: 0; transform: translateY(18px) scale(0.97); } }
+    .result .rank { font-size: 0.75rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold); }
+    .result .pct { font-size: 3.4rem; font-weight: 700; line-height: 1.05; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+    .result .of { color: var(--ink-dim); font-size: 0.92rem; }
+    .result .of b { color: var(--ink); font-weight: 500; }
+    .meter { height: 10px; border-radius: 999px; background: var(--well); margin: 0.8rem 0 0.2rem; overflow: hidden; }
+    .meter span { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #ff9d2e, var(--gold)); transition: width 1.1s cubic-bezier(0.2, 0.8, 0.2, 1); }
+    .result .actions { justify-content: center; flex-wrap: wrap; }
+    .result .next { margin-top: 0.8rem; font-size: 0.82rem; color: var(--ink-dim); }
+    .result .next b { color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+    dialog {
+      background: #131a28; color: var(--ink); border: 1px solid var(--line); border-radius: 18px;
+      padding: 1.25rem; width: min(26rem, calc(100vw - 32px)); margin: auto;
+    }
+    dialog::backdrop { background: rgba(3, 5, 10, 0.75); }
+    dialog h2 { font-size: 1.3rem; margin-bottom: 0.5rem; }
+    dialog p, dialog li { color: var(--ink-dim); font-size: 0.93rem; }
+    dialog ol { padding-left: 1.2rem; margin: 0.5rem 0; display: grid; gap: 0.35rem; }
+    dialog .btn { margin-top: 1rem; width: 100%; }
+    .tiers { display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; margin: 0.6rem 0 0; font-size: 0.82rem; color: var(--ink-dim); }
+    .tiers span { display: inline-flex; align-items: center; gap: 0.35rem; }
+    .tiers i { width: 0.65rem; height: 0.65rem; border-radius: 3px; background: var(--dot); }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; text-align: center; margin: 0.75rem 0 0; font-size: 0.78rem; color: var(--ink-dim); }
+    .stats b { display: block; font-size: 1.5rem; color: var(--ink); font-variant-numeric: tabular-nums; }
+
+    footer { margin-top: 2.2rem; color: var(--ink-dim); font-size: 0.72rem; opacity: 0.8; text-align: center; line-height: 1.6; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .result, .gold.bump { animation: none; }
+      .meter span, .tray { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="bar">
+      <a href="../">← Games</a>
+      <span>
+        <button type="button" id="sound" aria-pressed="true">Sound on</button>
+        <button type="button" id="open-stats">Record</button>
+        <button type="button" id="open-help">How to play</button>
+      </span>
+    </div>
+
+    <div class="head">
+      <h1>Loot <em>Run</em></h1>
+      <div class="picker">
+        <button type="button" id="prev" aria-label="Previous run">‹</button>
+        <b id="which"></b>
+        <button type="button" id="next" aria-label="Next run">›</button>
+      </div>
+    </div>
+
+    <main>
+      <div class="hud">
+        <div><small id="gold-label">In the bag</small><span class="gold" id="gold">0<i>g</i></span></div>
+        <div class="right"><small>Slots filled</small><b id="slots">0 / 36</b></div>
+      </div>
+
+      <div class="stage" id="stage">
+        <div class="bag" id="bag" role="img" aria-label="Your backpack"></div>
+        <p class="inspect" id="inspect"></p>
+        <div class="tray" id="tray"></div>
+      </div>
+
+      <div class="actions" id="actions">
+        <button type="button" class="btn" id="reset">Empty bag</button>
+        <button type="button" class="btn btn-go hold" id="extract">Hold to extract</button>
+      </div>
+      <p class="hint" id="hint" aria-live="polite"></p>
+
+      <section class="result" id="result" hidden>
+        <p class="rank" id="rank"></p>
+        <p class="pct" id="pct">0%</p>
+        <p class="of" id="of"></p>
+        <div class="meter"><span id="meter"></span></div>
+        <div class="actions">
+          <button type="button" class="btn" id="peek">See the best pack</button>
+          <button type="button" class="btn btn-go" id="share">Share result</button>
+        </div>
+        <p class="hint" id="share-note" aria-live="polite"></p>
+        <p class="next" id="next-run"></p>
+      </section>
+      <p class="sr" id="say" aria-live="polite"></p>
+    </main>
+
+    <footer>
+      <p>A prototype. Every player gets the same loot each day, and the best possible haul is worked out in your browser. Your record stays in this browser.</p>
+    </footer>
+  </div>
+
+  <canvas id="fx" aria-hidden="true"></canvas>
+
+  <dialog id="help">
+    <h2>How to play</h2>
+    <ol>
+      <li>There is more loot than your backpack can hold. Drag pieces into the bag. Tap a piece to turn it.</li>
+      <li>Each piece shows what it is worth. Pack the most valuable haul you can. Hatched slots are sewn shut.</li>
+      <li>When you are happy, hold <b>Extract</b>. You get one extraction a day, and it shows how close you came to the best possible haul.</li>
+    </ol>
+    <p>While you carry a piece you can also turn it with <b>R</b>, the mouse wheel, or a tap from a second finger. With a keyboard: Tab to a piece, Enter to pick it up, arrows to move, R to turn, Enter to set it down, Delete to put it back on the pile.</p>
+    <div class="tiers" aria-label="Rarity colours, cheapest to richest">
+      <span class="r-common"><i></i>Common</span><span class="r-uncommon"><i></i>Uncommon</span><span class="r-rare"><i></i>Rare</span><span class="r-epic"><i></i>Epic</span><span class="r-legendary"><i></i>Legendary</span>
+    </div>
+    <button type="button" class="btn btn-go" data-close>Got it</button>
+  </dialog>
+
+  <dialog id="stats">
+    <h2>Your record</h2>
+    <div class="stats">
+      <div><b id="s-runs">0</b>played</div>
+      <div><b id="s-avg">0%</b>average</div>
+      <div><b id="s-perfect">0</b>perfect</div>
+      <div><b id="s-streak">0</b>day streak</div>
+    </div>
+    <button type="button" class="btn" data-close>Close</button>
+  </dialog>
+
+  <script src="core.js"></script>
+  <script>
+  (function () {
+    "use strict";
+    var L = window.LOOTRUN, W = L.W, H = L.H;
+    var KEY = "lootrun.v1";
+    var START = new Date(2026, 11, 11);          // run 1 is this local date
+    var TRAY = 0.5;                              // loot on the pile is drawn this much smaller
+    var PAD = 8;                                 // the bag's inner padding, as in the CSS
+    var $ = function (id) { return document.getElementById(id); };
+    var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    var ICONS = {
+      ring: '<circle cx="12" cy="15" r="6"/><path d="M9.5 6.5 12 3l2.5 3.5L12 9.5z"/>',
+      gem: '<path d="M7 4h10l4 5-9 11L3 9z"/><path d="M3 9h18M9.5 9 12 20l2.5-11M7 4l2.5 5L12 4l2.5 5L17 4"/>',
+      key: '<circle cx="8" cy="8" r="4.5"/><path d="m11.2 11.2 9.3 9.3M17 17l2.6-2.6M14 14l2.2-2.2"/>',
+      potion: '<path d="M9 3h6M10 3v5.2L5.6 16.4A3.1 3.1 0 0 0 8.3 21h7.4a3.1 3.1 0 0 0 2.7-4.6L14 8.2V3"/><path d="M7.6 14h8.8"/>',
+      scroll: '<path d="M8 4h11v13a3 3 0 0 1-3 3H6"/><path d="M8 4a2.5 2.5 0 0 0-2.5 2.5V8H9V17a3 3 0 0 1-6 0v-1h10v1a3 3 0 0 0 3 3"/><path d="M12 8.5h4M12 12h4"/>',
+      sword: '<path d="M20 4h-3.6L8 12.4l3.6 3.6L20 7.6z"/><path d="m6.2 10.6 7.2 7.2M8.6 15.4 4.5 19.5"/>',
+      boots: '<path d="M8 3h6v9.5l5.2 2.6c.5.3.8.8.8 1.4V20H8z"/><path d="M8 16.5h12M8 7h3"/>',
+      staff: '<path d="M4.5 19.5 15 9"/><circle cx="17.5" cy="6.5" r="3.5"/><path d="M6 6v3M4.5 7.5h3M19 15v3M17.5 16.5h3"/>',
+      shield: '<path d="m12 3 7.5 2.7v5.6c0 4.4-3 7.8-7.5 9.7-4.5-1.9-7.5-5.3-7.5-9.7V5.700z"/><path d="M12 7.500v9M8.500 11.500h7"/>',
+      axe: '<path d="M5 20 16 7"/><path d="M12.500 4.500c3.600-.6 6.700 1.200 7.500 5l-4.500 2.500-5-5z"/>',
+      bow: '<path d="M5 4c9.500.5 14.500 5.500 15 15"/><path d="M5 4 20 19M4 20l9.500-9.500M13.500 10.500H9.800M13.500 10.500v3.700"/>',
+      helmet: '<path d="M4.500 20v-7.500a7.500 7.500 0 0 1 15 0V20h-4.500v-6.500H9V20z"/><path d="M12 5V3"/>',
+      ingots: '<path d="M9 5h6l1.500 5h-9zM4.500 14h6l1.500 5H3zM13.500 14h6l1.500 5h-9z"/>',
+      tome: '<path d="M5 5a2 2 0 0 1 2-2h12v15H7a2 2 0 0 0-2 2z"/><path d="M5 20a2 2 0 0 0 2 2h12v-4M9.500 8h5.500"/>',
+      crown: '<path d="m3 8 4.500 4L12 5l4.500 7L21 8l-2 10H5z"/><path d="M8.500 14.500h7"/>',
+      armor: '<path d="m8 3 4 2 4-2 4.500 3.500-2 4-2-1V21h-9V9.500l-2 1-2-4z"/><path d="M12 9v8"/>'
+    };
+
+    // ---- storage: everything stays in this browser ----
+    function load() {
+      try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; }
+    }
+    function save() {
+      try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* private mode: play on without saving */ }
+    }
+    var store = load();
+    store.days = store.days || {};
+
+    function el(tag, cls, text) {
+      var n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (text != null) n.textContent = text;
+      return n;
+    }
+    function fmt(n) { return Math.round(n).toLocaleString("en-US"); }
+    function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+
+    // ---- sound and touch feedback ----
+    var ac = null;
+    function tone(f1, f2, dur, type, vol, delay) {
+      if (store.mute) return;
+      try {
+        ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+        if (ac.state === "suspended") ac.resume();
+        var t = ac.currentTime + (delay || 0), o = ac.createOscillator(), g = ac.createGain();
+        o.type = type; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+        g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+        o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur + 0.03);
+      } catch (e) { /* no audio here: play on silently */ }
+    }
+    var sfx = {
+      lift: function () { tone(420, 640, 0.08, "triangle", 0.12); },
+      turn: function () { tone(880, 1180, 0.05, "triangle", 0.08); },
+      place: function (tier) { tone(260, 150, 0.12, "sine", 0.3); tone(700 + tier * 140, 1100 + tier * 180, 0.1, "triangle", 0.09, 0.03); },
+      back: function () { tone(360, 220, 0.1, "triangle", 0.1); },
+      no: function () { tone(150, 110, 0.14, "square", 0.07); },
+      win: function (n) { [523, 659, 784, 1047, 1319].slice(0, n).forEach(function (f, i) { tone(f, f, 0.22, "triangle", 0.14, i * 0.09); }); }
+    };
+    function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* not supported */ } }
+
+    // ---- sparks ----
+    var fx = $("fx"), fxc = fx.getContext("2d"), sparks = [], dpr = 1;
+    function sizeFx() {
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      fx.width = Math.round(window.innerWidth * dpr); fx.height = Math.round(window.innerHeight * dpr);
+    }
+    function burst(x, y, colour, n, power) {
+      if (calm) return;
+      for (var i = 0; i < n; i++) {
+        var a = Math.random() * Math.PI * 2, v = (0.35 + Math.random() * 0.65) * power;
+        sparks.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - power * 0.35, life: 1, fade: 1.6 + Math.random() * 1.4, r: 2 + Math.random() * 3, c: colour });
+      }
+      wake();
+    }
+    function drawSparks(dt) {
+      fxc.setTransform(dpr, 0, 0, dpr, 0, 0);
+      fxc.clearRect(0, 0, fx.width, fx.height);
+      for (var i = sparks.length - 1; i >= 0; i--) {
+        var s = sparks[i];
+        s.life -= s.fade * dt;
+        if (s.life <= 0) { sparks.splice(i, 1); continue; }
+        s.vy += 900 * dt; s.x += s.vx * dt; s.y += s.vy * dt;
+        fxc.globalAlpha = Math.min(1, s.life * 1.5);
+        fxc.fillStyle = s.c;
+        fxc.beginPath(); fxc.arc(s.x, s.y, s.r * (0.4 + s.life * 0.6), 0, Math.PI * 2); fxc.fill();
+      }
+      fxc.globalAlpha = 1;
+    }
+
+    // ---- which run ----
+    function todayNum() {
+      var now = new Date(), d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      return Math.max(1, Math.round((d - START) / 86400000) + 1);
+    }
+    function numFromHash() {
+      var n = parseInt(location.hash.slice(1), 10);
+      return n >= 1 && n <= todayNum() ? n : null;
+    }
+
+    var stage = $("stage"), bag = $("bag"), tray = $("tray");
+    var day = 0, puzzle = null, state = null, pieces = [], slots = [];
+    var U = 50, bx = 0, by = 0;                  // slot size and the bag's first slot, in stage pixels
+    var locked = false, peeking = false;
+    var drag = null, carry = null;               // a pointer drag, or a keyboard carry
+    var shownGold = 0, goldNow = 0;
+
+    // ---- one run ----
+    function start(n) {
+      day = n;
+      puzzle = L.generate(n);
+      state = store.days[n] || (store.days[n] = { p: {} });
+      locked = !!state.done; peeking = false; drag = null; carry = null;
+      $("which").textContent = (n === todayNum() ? "Today · " : "") + "Run " + n;
+      $("prev").disabled = n <= 1;
+      $("next").disabled = n >= todayNum();
+
+      bag.textContent = ""; slots = [];
+      for (var i = 0; i < W * H; i++) {
+        var s = el("div", "slot" + (puzzle.blocked.indexOf(i) !== -1 ? " shut" : ""));
+        bag.appendChild(s); slots.push(s);
+      }
+      pieces.forEach(function (p) { p.el.remove(); });
+      pieces = puzzle.pieces.map(makePiece);
+
+      // put back what was packed, dropping anything that no longer fits
+      var g = grid();
+      pieces.forEach(function (p) {
+        var m = state.p[p.d.id];
+        if (!m) return;
+        var c = L.turn(p.d.cells, m[0]);
+        if (!L.fits(g, c, m[1], m[2])) { delete state.p[p.d.id]; return; }
+        c.forEach(function (q) { g[(m[2] + q[1]) * W + m[1] + q[0]] = 1; });
+        p.rot = m[0]; p.where = "bag"; p.gx = m[1]; p.gy = m[2];
+      });
+
+      stage.classList.toggle("locked", locked);
+      $("actions").hidden = locked;
+      $("result").hidden = true;
+      $("hint").textContent = "";
+      measure();
+      pieces.forEach(function (p, k) {          // the pile tumbles in
+        p.x = p.tx; p.y = p.ty; p.s = p.ts; p.a = p.rot * 90;
+        if (!calm && p.where === "tray") {
+          p.y = p.ty - 220 - Math.random() * 80; p.a += (Math.random() - 0.5) * 120; p.s = p.ts * 0.5;
+          p.wake = performance.now() + 120 + k * 45;
+        }
+        paint(p);
+      });
+      goldNow = total(); shownGold = goldNow;
+      hud(true);
+      inspect(null);
+      if (locked) showResult(false);
+      wake();
+    }
+
+    function makePiece(d) {
+      var size = L.size(d.cells), has = {}, body = "", studs = "", m = 0.7, id = "lg" + day + "-" + d.id;
+      function rect(x, y, w, h, rx) { return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '"' + (rx ? ' rx="' + rx + '"' : "") + "/>"; }
+      d.cells.forEach(function (q) { has[q[0] + "," + q[1]] = 1; });
+      d.cells.forEach(function (q) {
+        var x = q[0] * 10, y = q[1] * 10;
+        var right = has[(q[0] + 1) + "," + q[1]], down = has[q[0] + "," + (q[1] + 1)];
+        body += rect(x + m, y + m, 10 - 2 * m, 10 - 2 * m);
+        if (right) body += rect(x + 10 - m - 0.1, y + m, 2 * m + 0.2, 10 - 2 * m);
+        if (down) body += rect(x + m, y + 10 - m - 0.1, 10 - 2 * m, 2 * m + 0.2);
+        if (right && down && has[(q[0] + 1) + "," + (q[1] + 1)]) body += rect(x + 10 - m - 0.1, y + 10 - m - 0.1, 2 * m + 0.2, 2 * m + 0.2);
+        studs += rect(x + 1.7, y + 1.7, 6.6, 6.6, 1.7);
+      });
+      var b = el("button", "piece r-" + d.rarity + (d.cells.length === 1 ? " solo" : ""));
+      b.type = "button";
+      b.innerHTML = '<svg viewBox="0 0 ' + size.w * 10 + " " + size.h * 10 + '" preserveAspectRatio="none" aria-hidden="true">'
+        + '<defs><linearGradient id="' + id + '" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="' + size.w * 10 + '" y2="' + size.h * 10 + '">'
+        + '<stop offset="0" style="stop-color:var(--c1)"/><stop offset="1" style="stop-color:var(--c2)"/></linearGradient></defs>'
+        + '<g fill="url(#' + id + ')" stroke="url(#' + id + ')" stroke-width="0.9" stroke-linejoin="round">' + body + "</g>"
+        + '<g fill="rgba(255,255,255,0.13)">' + studs + "</g></svg>";
+
+      // the icon sits on the cell nearest the middle; the price on the cell furthest from it
+      var cx = 0, cy = 0;
+      d.cells.forEach(function (q) { cx += q[0] / d.cells.length; cy += q[1] / d.cells.length; });
+      function far(q, x, y) { return (q[0] - x) * (q[0] - x) + (q[1] - y) * (q[1] - y); }
+      var ic = d.cells.slice().sort(function (a, b) { return far(a, cx, cy) - far(b, cx, cy); })[0];
+      var vc = d.cells.slice().sort(function (a, b) { return far(b, ic[0], ic[1]) - far(a, ic[0], ic[1]); })[0];
+      var ico = el("span", "ico"), val = el("span", "val", String(d.value));
+      ico.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[d.item] + "</svg>";
+      ico.style.left = (ic[0] + 0.5) / size.w * 100 + "%"; ico.style.top = (ic[1] + 0.5) / size.h * 100 + "%";
+      val.style.left = (vc[0] + 0.5) / size.w * 100 + "%"; val.style.top = (vc[1] + 0.5) / size.h * 100 + "%";
+      b.appendChild(ico); b.appendChild(val);
+      stage.appendChild(b);
+
+      var p = {
+        d: d, el: b, w: size.w, h: size.h, rot: 0, where: "tray", gx: 0, gy: 0,
+        x: 0, y: 0, a: 0, s: TRAY, vx: 0, vy: 0, va: 0, vs: 0, tx: 0, ty: 0, ts: TRAY, wake: 0, held: false
+      };
+      b.addEventListener("pointerdown", function (e) { down(e, p); });
+      b.addEventListener("pointerenter", function () { if (!drag) inspect(p); });
+      b.addEventListener("pointerleave", function () { if (!drag && !carry) inspect(null); });
+      b.addEventListener("focus", function () { if (!drag) inspect(p); });
+      b.addEventListener("keydown", function (e) { keys(e, p); });
+      b.addEventListener("blur", function () { if (carry && carry.p === p) cancelCarry(); });
+      label(p);
+      return p;
+    }
+
+    function label(p) {
+      p.el.setAttribute("aria-label", p.d.name + ", " + p.d.cells.length + (p.d.cells.length === 1 ? " slot, " : " slots, ")
+        + p.d.value + " gold, " + (p.where === "bag" ? "in the bag" : "on the pile"));
+      p.el.classList.toggle("out", p.where !== "bag");
+    }
+    function cells(p, rot) { return L.turn(p.d.cells, rot == null ? p.rot : rot); }
+    function dims(p, rot) { return ((rot == null ? p.rot : rot) & 1) ? { w: p.h, h: p.w } : { w: p.w, h: p.h }; }
+    function grid(except) {
+      var g = new Uint8Array(W * H);
+      if (puzzle) puzzle.blocked.forEach(function (b) { g[b] = 1; });
+      pieces.forEach(function (p) {
+        if (p === except || p.where !== "bag") return;
+        cells(p).forEach(function (q) { g[(p.gy + q[1]) * W + p.gx + q[0]] = 1; });
+      });
+      return g;
+    }
+    function total() { return pieces.reduce(function (t, p) { return t + (p.where === "bag" ? p.d.value : 0); }, 0); }
+
+    // ---- where everything should be ----
+    function measure() {
+      U = (bag.clientWidth - PAD * 2) / W;
+      bx = bag.offsetLeft + PAD; by = bag.offsetTop + PAD;
+      pieces.forEach(function (p) {
+        p.el.style.width = p.w * U + "px"; p.el.style.height = p.h * U + "px"; p.el.style.fontSize = U + "px";
+      });
+      layout();
+    }
+    function layout() {
+      var tu = U * TRAY, gap = 10, width = tray.clientWidth, top = tray.offsetTop, left = tray.offsetLeft;
+      var rows = [], row = null;
+      pieces.forEach(function (p) {
+        if (p.where === "bag") {
+          var d = dims(p);
+          p.tx = bx + (p.gx + d.w / 2) * U; p.ty = by + (p.gy + d.h / 2) * U; p.ts = 1;
+        } else if (p.where === "tray") {
+          var t = dims(p), w = t.w * tu;
+          if (!row || row.w + gap + w > width) { row = { w: -gap, h: 0, items: [] }; rows.push(row); }
+          row.items.push({ p: p, x: row.w + gap, w: w });
+          row.w += gap + w; row.h = Math.max(row.h, t.h * tu);
+        }
+      });
+      var y = 0;
+      rows.forEach(function (r) {
+        r.items.forEach(function (it) {
+          it.p.tx = left + (width - r.w) / 2 + it.x + it.w / 2; it.p.ty = top + y + r.h / 2; it.p.ts = TRAY;
+        });
+        y += r.h + gap;
+      });
+      tray.style.height = Math.max(0, y - gap) + "px";
+      wake();
+    }
+
+    function paint(p) {
+      p.el.style.transform = "translate3d(" + (p.x - p.w * U / 2).toFixed(2) + "px," + (p.y - p.h * U / 2).toFixed(2) + "px,0) rotate(" + p.a.toFixed(2) + "deg) scale(" + p.s.toFixed(4) + ")";
+      p.el.style.setProperty("--ca", (-p.a).toFixed(2) + "deg");
+    }
+
+    // ---- springs: every piece chases its target, a held one more tightly ----
+    var running = false, last = 0;
+    function wake() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(tick); } }
+    function tick(now) {
+      var dt = Math.min(0.034, (now - last) / 1000) || 0.016; last = now;
+      var busy = false;
+      pieces.forEach(function (p) {
+        if (p.wake > now) { busy = true; return; }
+        var tilt = p.held ? clamp(p.vx * 0.018, -14, 14) : 0, ta = p.rot * 90 + tilt;
+        if (calm) { p.x = p.tx; p.y = p.ty; p.s = p.ts; p.a = p.rot * 90; p.vx = p.vy = p.va = p.vs = 0; p.el.classList.remove("moving"); paint(p); return; }
+        var k = p.held ? 900 : 300, c = p.held ? 50 : 22;
+        for (var step = 0; step < 2; step++) {
+          var h = dt / 2;
+          p.vx += ((p.tx - p.x) * k - p.vx * c) * h; p.x += p.vx * h;
+          p.vy += ((p.ty - p.y) * k - p.vy * c) * h; p.y += p.vy * h;
+          p.vs += ((p.ts - p.s) * 340 - p.vs * 21) * h; p.s += p.vs * h;
+          p.va += ((ta - p.a) * 260 - p.va * 19) * h; p.a += p.va * h;
+        }
+        var still = Math.abs(p.tx - p.x) < 0.3 && Math.abs(p.ty - p.y) < 0.3 && Math.abs(p.vx) < 6 && Math.abs(p.vy) < 6
+          && Math.abs(ta - p.a) < 0.3 && Math.abs(p.va) < 6 && Math.abs(p.ts - p.s) < 0.003 && Math.abs(p.vs) < 0.03;
+        if (still && !p.held) { p.x = p.tx; p.y = p.ty; p.a = ta; p.s = p.ts; p.vx = p.vy = p.va = p.vs = 0; p.el.classList.remove("moving"); }
+        else { busy = true; if (!p.held) p.el.classList.add("moving"); }
+        paint(p);
+      });
+      if (Math.abs(goldNow - shownGold) > 0.5) { shownGold += (goldNow - shownGold) * Math.min(1, dt * 12); busy = true; } else shownGold = goldNow;
+      $("gold").firstChild.nodeValue = fmt(shownGold);
+      if (sparks.length || fx.dirty) { drawSparks(dt); fx.dirty = sparks.length > 0; busy = busy || fx.dirty; }
+      if (busy) requestAnimationFrame(tick); else running = false;
+    }
+
+    // ---- the readouts ----
+    function hud(quiet) {
+      var next = total(), used = 0, free = W * H - puzzle.blocked.length;
+      pieces.forEach(function (p) { if (p.where === "bag") used += p.d.cells.length; });
+      if (next > goldNow && !quiet) { var g = $("gold"); g.classList.remove("bump"); void g.offsetWidth; g.classList.add("bump"); }
+      goldNow = next;
+      $("slots").textContent = used + " / " + free;
+      $("gold-label").textContent = peeking ? "The best pack" : locked ? "Extracted" : "In the bag";
+      $("extract").disabled = used === 0;
+      $("reset").disabled = used === 0;
+      wake();
+    }
+    function inspect(p) {
+      var box = $("inspect");
+      box.textContent = "";
+      if (!p) {
+        box.textContent = locked ? (peeking ? "This is the richest pack there is." : "Greyed loot was left behind.") : "Drag loot into the bag · tap a piece to turn it";
+        return;
+      }
+      var dot = el("span", "dot r-" + p.d.rarity); dot.style.background = "var(--dot)";
+      box.appendChild(dot);
+      box.appendChild(el("b", null, p.d.name));
+      box.appendChild(document.createTextNode(" · " + p.d.cells.length + (p.d.cells.length === 1 ? " slot · " : " slots · ") + p.d.value + "g"));
+    }
+    function say(text) { $("say").textContent = text; }
+    function ghost(list, gx, gy, ok) {
+      slots.forEach(function (s) { s.classList.remove("ok", "bad"); });
+      if (!list) return;
+      list.forEach(function (q) {
+        var x = gx + q[0], y = gy + q[1];
+        if (x >= 0 && y >= 0 && x < W && y < H) slots[y * W + x].classList.add(ok ? "ok" : "bad");
+      });
+    }
+    function remember() {
+      state.p = {};
+      pieces.forEach(function (p) { if (p.where === "bag") state.p[p.d.id] = [p.rot & 3, p.gx, p.gy]; });
+      save();
+    }
+    function centre(p) {                          // a piece's middle, on screen
+      var r = stage.getBoundingClientRect();
+      return { x: r.left + p.x, y: r.top + p.y };
+    }
+
+    // ---- setting a piece down, or sending it back ----
+    function settle(p, gx, gy) {
+      p.where = "bag"; p.gx = gx; p.gy = gy; p.held = false;
+      p.el.classList.remove("lift");
+      p.s = Math.max(p.s, 1.1); p.vs = -1.5;      // a small squash as it lands
+      layout(); label(p); remember(); hud();
+      var d = dims(p), r = stage.getBoundingClientRect();
+      burst(r.left + bx + (gx + d.w / 2) * U, r.top + by + (gy + d.h / 2) * U, getComputedStyle(p.el).getPropertyValue("--c1").trim() || "#fff", 8 + p.d.tier * 5, 260 + p.d.tier * 60);
+      sfx.place(p.d.tier); buzz(10);
+      say(p.d.name + " packed. " + total() + " gold in the bag.");
+    }
+    function toPile(p, quiet) {
+      p.where = "tray"; p.held = false;
+      p.el.classList.remove("lift");
+      layout(); label(p); remember(); hud();
+      if (!quiet) { sfx.back(); say(p.d.name + " back on the pile."); }
+    }
+    function refuse(p, origin) {                  // no room: back where it came from, with a shake
+      p.rot += (((origin.rot - p.rot) % 4) + 4) % 4;
+      p.held = false; p.el.classList.remove("lift");
+      if (origin.where === "bag") { p.where = "bag"; p.gx = origin.gx; p.gy = origin.gy; } else p.where = "tray";
+      p.va += 700;
+      layout(); label(p); remember(); hud();
+      sfx.no(); buzz([8, 40, 8]);
+      say("No room there.");
+    }
+
+    // The slot a carried piece would land in: the nearest place it fits, if one is close.
+    function snap(p, cx, cy) {
+      var d = dims(p), list = cells(p), g = grid(p);
+      if (cx < bx - U * 0.3 || cy < by - U * 0.3 || cx > bx + W * U + U * 0.3 || cy > by + H * U + U * 0.3) return null;
+      var rx = (cx - bx) / U - d.w / 2, ry = (cy - by) / U - d.h / 2;
+      var gx = clamp(Math.round(rx), 0, W - d.w), gy = clamp(Math.round(ry), 0, H - d.h), best = null, bd = 0.82;
+      for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+        var x = gx + dx, y = gy + dy;
+        if (!L.fits(g, list, x, y)) continue;
+        var dist = Math.sqrt((x - rx) * (x - rx) + (y - ry) * (y - ry));
+        if (dist < bd) { bd = dist; best = { gx: x, gy: y, ok: true }; }
+      }
+      return best || { gx: gx, gy: gy, ok: false };
+    }
+
+    // ---- dragging ----
+    function point(e) { var r = stage.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+    function down(e, p) {
+      if (locked || drag || e.button > 0) return;
+      if (carry) cancelCarry();
+      e.preventDefault();
+      var pt = point(e);
+      drag = { p: p, id: e.pointerId, touch: e.pointerType !== "mouse", sx: pt.x, sy: pt.y, px: pt.x, py: pt.y, lifted: false, spot: null,
+               origin: { where: p.where, gx: p.gx, gy: p.gy, rot: p.rot } };
+      drag.timer = setTimeout(function () { if (drag && drag.p === p && !drag.lifted) lift(); }, 170);
+      inspect(p);
+    }
+    function lift() {
+      var p = drag.p;
+      drag.lifted = true;
+      if (drag.touch) { drag.ox = 0; drag.oy = -(dims(p).h * U / 2 + 34); }      // ride above the finger
+      else { drag.ox = (p.x - drag.px) / p.s; drag.oy = (p.y - drag.py) / p.s; }
+      p.where = "hand"; p.held = true; p.ts = 1.06;
+      p.el.classList.add("lift");
+      layout(); hud(true);
+      sfx.lift(); buzz(6);
+      follow();
+    }
+    function follow() {
+      var p = drag.p;
+      p.tx = drag.px + drag.ox; p.ty = drag.py + drag.oy;
+      drag.spot = snap(p, p.tx, p.ty);
+      ghost(drag.spot ? cells(p) : null, drag.spot && drag.spot.gx, drag.spot && drag.spot.gy, drag.spot && drag.spot.ok);
+      wake();
+    }
+    function spin(p) {
+      p.rot += 1;
+      sfx.turn();
+    }
+    window.addEventListener("pointermove", function (e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      var pt = point(e);
+      drag.px = pt.x; drag.py = pt.y;
+      if (!drag.lifted && Math.abs(pt.x - drag.sx) + Math.abs(pt.y - drag.sy) > 7) lift();
+      else if (drag.lifted) follow();
+    });
+    function up(e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      clearTimeout(drag.timer);
+      var d = drag, p = d.p;
+      drag = null;
+      ghost(null);
+      if (!d.lifted) { tap(p); return; }
+      if (e.type === "pointercancel") refuse(p, d.origin);
+      else if (d.spot && d.spot.ok) settle(p, d.spot.gx, d.spot.gy);
+      else if (d.spot) refuse(p, d.origin);
+      else toPile(p);
+      if (d.touch) inspect(null);
+    }
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+
+    // turning a piece in the hand: R, the wheel, the right button, or a second finger
+    function turnHeld() {
+      if (!drag || !drag.lifted) return false;
+      var p = drag.p, ox = drag.ox, oy = drag.oy;
+      spin(p);
+      if (drag.touch) { drag.ox = 0; drag.oy = -(dims(p).h * U / 2 + 34); } else { drag.ox = -oy; drag.oy = ox; }
+      follow();
+      return true;
+    }
+    window.addEventListener("pointerdown", function (e) { if (drag && e.pointerId !== drag.id && turnHeld()) e.preventDefault(); }, true);
+    window.addEventListener("contextmenu", function (e) { if (drag) { e.preventDefault(); turnHeld(); } });
+    window.addEventListener("wheel", function (e) { if (drag && drag.lifted) { e.preventDefault(); if (!drag.wheel || e.timeStamp - drag.wheel > 140) { drag.wheel = e.timeStamp; turnHeld(); } } }, { passive: false });
+    window.addEventListener("keydown", function (e) { if (drag && (e.key === "r" || e.key === "R" || e.key === " ")) { e.preventDefault(); turnHeld(); } });
+
+    // a tap turns the piece where it is
+    function tap(p) {
+      if (p.where === "tray") { spin(p); layout(); return; }
+      var d0 = dims(p), rot = p.rot + 1, d1 = dims(p, rot), list = cells(p, rot), g = grid(p);
+      var fx0 = p.gx + (d0.w - d1.w) / 2, fy0 = p.gy + (d0.h - d1.h) / 2, best = null, bd = 9;
+      for (var y = Math.floor(fy0) - 1; y <= Math.ceil(fy0) + 1; y++) for (var x = Math.floor(fx0) - 1; x <= Math.ceil(fx0) + 1; x++) {
+        if (!L.fits(g, list, x, y)) continue;
+        var dist = (x - fx0) * (x - fx0) + (y - fy0) * (y - fy0);
+        if (dist < bd) { bd = dist; best = [x, y]; }
+      }
+      if (!best || bd > 1.3) { p.va += 700; wake(); sfx.no(); buzz([8, 40, 8]); say("No room to turn it there."); return; }
+      spin(p); p.gx = best[0]; p.gy = best[1];
+      layout(); remember();
+    }
+
+    // ---- keyboard: Enter picks up and sets down, arrows move, R turns ----
+    function keys(e, p) {
+      if (locked) return;
+      var k = e.key;
+      if (carry && carry.p === p) {
+        var d = dims(p), mx = { ArrowLeft: -1, ArrowRight: 1 }[k] || 0, my = { ArrowUp: -1, ArrowDown: 1 }[k] || 0;
+        if (mx || my) { carry.gx = clamp(carry.gx + mx, 0, W - d.w); carry.gy = clamp(carry.gy + my, 0, H - d.h); }
+        else if (k === "r" || k === "R") { spin(p); d = dims(p); carry.gx = clamp(carry.gx, 0, W - d.w); carry.gy = clamp(carry.gy, 0, H - d.h); }
+        else if (k === "Enter" || k === " ") {
+          var o = carry;
+          if (L.fits(grid(p), cells(p), o.gx, o.gy)) { carry = null; ghost(null); settle(p, o.gx, o.gy); }
+          else { p.va += 700; wake(); sfx.no(); say("No room there."); }
+          e.preventDefault(); return;
+        }
+        else if (k === "Escape") { cancelCarry(); e.preventDefault(); return; }
+        else return;
+        e.preventDefault();
+        hover();
+        return;
+      }
+      if (k === "Enter" || k === " ") {
+        e.preventDefault();
+        carry = { p: p, gx: p.gx, gy: p.gy, origin: { where: p.where, gx: p.gx, gy: p.gy, rot: p.rot } };
+        if (p.where !== "bag") {                  // start at the first place it fits
+          var g = grid(p), list = cells(p), found = false;
+          for (var i = 0; i < W * H && !found; i++) if (L.fits(g, list, i % W, (i / W) | 0)) { carry.gx = i % W; carry.gy = (i / W) | 0; found = true; }
+          if (!found) { carry.gx = 0; carry.gy = 0; }
+        }
+        p.where = "hand"; p.held = true; p.ts = 1.06; p.el.classList.add("lift");
+        layout(); hud(true); sfx.lift(); hover();
+        say(p.d.name + " picked up. Arrows move it, R turns it, Enter sets it down.");
+      } else if (k === "r" || k === "R") { e.preventDefault(); tap(p); }
+      else if ((k === "Delete" || k === "Backspace") && p.where === "bag") { e.preventDefault(); toPile(p); }
+    }
+    function hover() {
+      var p = carry.p, d = dims(p);
+      p.tx = bx + (carry.gx + d.w / 2) * U; p.ty = by + (carry.gy + d.h / 2) * U;
+      ghost(cells(p), carry.gx, carry.gy, L.fits(grid(p), cells(p), carry.gx, carry.gy));
+      wake();
+    }
+    function cancelCarry() {
+      var c = carry; carry = null; ghost(null);
+      c.p.rot += (((c.origin.rot - c.p.rot) % 4) + 4) % 4;
+      c.p.held = false; c.p.el.classList.remove("lift");
+      if (c.origin.where === "bag") { c.p.where = "bag"; c.p.gx = c.origin.gx; c.p.gy = c.origin.gy; } else c.p.where = "tray";
+      layout(); label(c.p); hud(true);
+    }
+
+    // ---- emptying the bag ----
+    $("reset").addEventListener("click", function () {
+      if (locked) return;
+      var n = 0, now = performance.now();
+      pieces.forEach(function (p) { if (p.where === "bag") { p.where = "tray"; p.wake = now + n++ * 35; label(p); } });
+      layout(); remember(); hud(); sfx.back();
+      say("Bag emptied.");
+    });
+
+    // ---- extracting: hold the button, so a stray tap cannot end the run ----
+    var HOLD = 800, holding = 0, holdRaf = 0;
+    function holdStart(e) {
+      var b = $("extract");
+      if (locked || b.disabled || holding) return;
+      if (e) e.preventDefault();
+      holding = performance.now();
+      b.classList.add("holding");
+      (function grow() {
+        if (!holding) return;
+        var f = Math.min(1, (performance.now() - holding) / HOLD);
+        b.style.setProperty("--hold", f);
+        if (f >= 1) { holdEnd(); extract(); return; }
+        holdRaf = requestAnimationFrame(grow);
+      })();
+      tone(180, 520, HOLD / 1000, "sine", 0.06);
+    }
+    function holdEnd() {
+      var b = $("extract");
+      if (holding && performance.now() - holding < HOLD) $("hint").textContent = "Keep holding to extract. You only get one a day.";
+      holding = 0; cancelAnimationFrame(holdRaf);
+      b.classList.remove("holding"); b.style.setProperty("--hold", 0);
+    }
+    (function (b) {
+      b.addEventListener("pointerdown", holdStart);
+      b.addEventListener("pointerup", holdEnd);
+      b.addEventListener("pointerleave", holdEnd);
+      b.addEventListener("pointercancel", holdEnd);
+      b.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+      b.addEventListener("keydown", function (e) { if ((e.key === "Enter" || e.key === " ") && !e.repeat) holdStart(e); else if (e.key === "Enter" || e.key === " ") e.preventDefault(); });
+      b.addEventListener("keyup", function (e) { if (e.key === "Enter" || e.key === " ") holdEnd(); });
+      b.addEventListener("blur", holdEnd);
+    })($("extract"));
+
+    function extract() {
+      if (carry) cancelCarry();
+      remember();
+      state.done = true; state.score = total(); state.best = puzzle.best;
+      save();
+      locked = true;
+      stage.classList.add("locked");
+      $("actions").hidden = true; $("hint").textContent = "";
+      hud(true); inspect(null);
+      showResult(true);
+    }
+
+    function rank(pct) {
+      return pct >= 100 ? "Perfect run" : pct >= 95 ? "Master looter" : pct >= 88 ? "Seasoned raider" : pct >= 75 ? "Decent haul" : "Left gold on the floor";
+    }
+    function percent() { return Math.floor(state.score / puzzle.best * 100); }
+    var countTimer = 0;
+    function showResult(fresh) {
+      var pct = percent(), box = $("result");
+      box.hidden = false;
+      $("rank").textContent = rank(pct);
+      $("of").textContent = "";
+      $("of").appendChild(el("b", null, fmt(state.score) + "g"));
+      $("of").appendChild(document.createTextNode(" of a possible " + fmt(puzzle.best) + "g"));
+      $("peek").textContent = "See the best pack";
+      $("peek").hidden = pct >= 100;
+      $("share-note").textContent = "";
+      $("meter").style.width = "0";
+      if (fresh && !calm) {
+        var t0 = performance.now();
+        (function count() {
+          var f = Math.min(1, (performance.now() - t0) / 1100), e = 1 - Math.pow(1 - f, 3);
+          $("pct").textContent = Math.round(pct * e) + "%";
+          if (f < 1) requestAnimationFrame(count);
+        })();
+        requestAnimationFrame(function () { $("meter").style.width = pct + "%"; });
+        sfx.win(pct >= 100 ? 5 : pct >= 95 ? 4 : pct >= 88 ? 3 : 2);
+        buzz(pct >= 100 ? [20, 60, 20, 60, 40] : 20);
+        var r = bag.getBoundingClientRect(), n = pct >= 100 ? 5 : pct >= 88 ? 2 : 1;
+        for (var i = 0; i < n; i++) (function (i) {
+          setTimeout(function () { burst(r.left + r.width * (0.2 + Math.random() * 0.6), r.top + r.height * (0.25 + Math.random() * 0.4), i % 2 ? "#ffffff" : "#ffc94d", 26, 520); }, i * 170);
+        })(i);
+        setTimeout(function () { box.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, 250);
+      } else {
+        $("pct").textContent = pct + "%";
+        $("meter").style.width = pct + "%";
+      }
+      clearInterval(countTimer);
+      function untilNext() {
+        if (day !== todayNum()) { $("next-run").textContent = ""; return; }
+        var now = new Date(), s = Math.max(0, Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) - now) / 1000));
+        function two(n) { return (n < 10 ? "0" : "") + n; }
+        $("next-run").textContent = "";
+        $("next-run").appendChild(document.createTextNode("Next run in "));
+        $("next-run").appendChild(el("b", null, two((s / 3600) | 0) + ":" + two(((s / 60) | 0) % 60) + ":" + two(s % 60)));
+      }
+      untilNext();
+      countTimer = setInterval(untilNext, 1000);
+    }
+
+    // after extracting: flip between your pack and the best one
+    function arrange(map) {
+      var now = performance.now(), n = 0;
+      pieces.forEach(function (p) {
+        var m = map[p.d.id];
+        if (m) { p.rot += (((m[0] - p.rot) % 4) + 4) % 4; p.where = "bag"; p.gx = m[1]; p.gy = m[2]; }
+        else p.where = "tray";
+        p.wake = now + n++ * 30;
+        label(p);
+      });
+      layout(); hud(true); inspect(null);
+    }
+    $("peek").addEventListener("click", function () {
+      peeking = !peeking;
+      var map = {};
+      if (peeking) puzzle.pack.forEach(function (s) { map[s.id] = [s.rot, s.x, s.y]; });
+      else map = state.p;
+      this.textContent = peeking ? "See my pack" : "See the best pack";
+      arrange(map);
+      sfx.turn();
+    });
+
+    $("share").addEventListener("click", function () {
+      var pct = percent(), full = Math.floor(pct / 10);
+      var text = "Loot Run #" + day + "  " + pct + "%" + (pct >= 100 ? "  perfect run" : "") + "\n"
+        + new Array(full + 1).join("🟨") + new Array(10 - full + 1).join("⬛") + "\n"
+        + fmt(state.score) + "g of " + fmt(puzzle.best) + "g\n"
+        + "squidzombie.com/games/lootrun/#" + day;
+      var note = $("share-note");
+      function copied() { note.textContent = "Copied. Paste it anywhere."; }
+      function failed() { note.textContent = "Couldn’t copy. Select this instead: " + text.replace(/\n/g, " "); }
+      if (navigator.share && /Mobi|Android/i.test(navigator.userAgent)) {
+        navigator.share({ text: text }).catch(function (e) {
+          if (e && e.name === "AbortError") return;          // they closed the share sheet
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(copied, failed);
+          else failed();
+        });
+      } else if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(copied, failed);
+      } else { failed(); }
+    });
+
+    // ---- other days ----
+    function go(n) { history.replaceState(null, "", "#" + n); clearInterval(countTimer); start(n); window.scrollTo(0, 0); }
+    $("prev").addEventListener("click", function () { if (day > 1) go(day - 1); });
+    $("next").addEventListener("click", function () { if (day < todayNum()) go(day + 1); });
+    window.addEventListener("hashchange", function () { var n = numFromHash(); if (n && n !== day) { clearInterval(countTimer); start(n); } });
+
+    // ---- dialogs and the sound switch ----
+    function show(d) { if (d.showModal) d.showModal(); else d.setAttribute("open", ""); }
+    Array.prototype.forEach.call(document.querySelectorAll("[data-close]"), function (b) {
+      b.addEventListener("click", function () { var d = b.closest("dialog"); if (d.close) d.close(); else d.removeAttribute("open"); });
+    });
+    $("open-help").addEventListener("click", function () { show($("help")); });
+    $("open-stats").addEventListener("click", function () {
+      var runs = 0, sum = 0, perfect = 0, streak = 0;
+      Object.keys(store.days).forEach(function (n) {
+        var d = store.days[n];
+        if (!d.done || !d.best) return;
+        runs++; sum += Math.floor(d.score / d.best * 100); if (d.score >= d.best) perfect++;
+      });
+      var t = todayNum(), n = store.days[t] && store.days[t].done ? t : t - 1;   // today still open keeps the streak alive
+      while (n >= 1 && store.days[n] && store.days[n].done) { streak++; n--; }
+      $("s-runs").textContent = runs;
+      $("s-avg").textContent = (runs ? Math.round(sum / runs) : 0) + "%";
+      $("s-perfect").textContent = perfect;
+      $("s-streak").textContent = streak;
+      show($("stats"));
+    });
+    function soundLabel() {
+      $("sound").textContent = store.mute ? "Sound off" : "Sound on";
+      $("sound").setAttribute("aria-pressed", store.mute ? "false" : "true");
+    }
+    $("sound").addEventListener("click", function () { store.mute = !store.mute; save(); soundLabel(); if (!store.mute) sfx.turn(); });
+    soundLabel();
+
+    var resizeRaf = 0;
+    window.addEventListener("resize", function () {
+      cancelAnimationFrame(resizeRaf);
+      resizeRaf = requestAnimationFrame(function () { sizeFx(); measure(); });
+    });
+    sizeFx();
+    start(numFromHash() || todayNum());
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(measure);
+    if (!store.seen) { store.seen = 1; save(); show($("help")); }
+  })();
+  </script>
+</body>
+</html>
