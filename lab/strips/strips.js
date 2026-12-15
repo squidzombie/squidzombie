@@ -440,7 +440,12 @@
     draw();
     var pushing = Math.abs(ptr.vx) + Math.abs(ptr.vy) > 2;
     idle = moving || pushing ? 0 : idle + 1;
-    if (idle < 3) requestAnimationFrame(frame); else { running = false; idle = 0; }
+    if (idle < 3) requestAnimationFrame(frame);
+    else {                                       // asleep: drop the last hair of offset so the surface is exactly flush
+      running = false; idle = 0;
+      pos.fill(0); vel.fill(0);
+      draw();
+    }
   }
 
   // A first pass of an unseen hand, so a still page shows what it does.
