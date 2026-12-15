@@ -1,5 +1,5 @@
 /* The strips lab: one engine for all three variants.
-   The page sets window.STRIPS_MODE to "slide", "twist" or "chain" first.
+   The page sets window.STRIPS_MODE to "swell", "twist" or "chain" first.
 
    Canvas 2D, on purpose. Thin strips mean hundreds of them, too many to move
    as elements; and none of the three needs real 3D. A blind turning on its
@@ -15,9 +15,9 @@
 (function () {
   "use strict";
 
-  var MODE = window.STRIPS_MODE || "slide";
+  var MODE = window.STRIPS_MODE || "twist";
   var DEFAULTS = {
-    slide: { w: 14, r: 170, k: 120, d: 8,  c1: "#050a12", c2: "#3dfbd8" },
+    swell: { w: 8,  r: 150, k: 60,  d: 6,  c1: "#050a12", c2: "#8a6cff" },
     twist: { w: 22, r: 190, k: 70,  d: 6,  c1: "#050a12", c2: "#8aff5a" },
     chain: { w: 10, r: 130, k: 90,  d: 5,  c1: "#0a1220", c2: "#3dfbd8" }
   }[MODE];
@@ -280,7 +280,7 @@
 
   // ---- the strips: each one a damped spring ----
   var n = 0, edge = null;                        // edge[i] = strip i's left edge in device pixels
-  var pos = null, vel = null, segs = 1;          // slide: pixels; twist: radians; chain: n * segs pixels
+  var pos = null, vel = null, segs = 1;          // swell: pixels up or down; twist: radians; chain: n * segs pixels sideways
   function build() {
     n = Math.ceil(W / P.w);
     edge = new Int32Array(n + 1);
@@ -326,6 +326,27 @@
   function simulate(dt) {
     var k = P.k, d = calm ? Math.max(P.d, 2 * Math.sqrt(k)) : P.d, push = calm ? 0.35 : 1;
     var speed = Math.sqrt(ptr.vx * ptr.vx + ptr.vy * ptr.vy), r2 = P.r * P.r, moving = 0, i, j;
+    if (MODE === "swell") {
+      // Strips ride up and down and each pulls on its neighbours, so a push
+      // becomes a ripple that runs to the screen's edges and comes back.
+      var steps = 4, hs = dt / steps, pace = Math.min(900 / P.w, 0.3 / hs);   // strips a ripple crosses each second, capped to stay stable
+      if (calm) pace /= 3;
+      var pull = pace * pace, home = k * 0.2, drag = calm ? 12 : P.d * 0.3, lim = H * 0.32;
+      for (var st = 0; st < steps; st++) {
+        for (i = 0; i < n; i++) {
+          var cs = (i + 0.5) * P.w, ds = cs - ptr.x, fs = 0;
+          if (speed > 1 && ds * ds < r2 * 6.25) fs = push * 6.5 * Math.exp(-ds * ds / r2) * (0.9 * ptr.vy - 0.55 * Math.abs(ptr.vx));   // a sideways pass lifts them, like a hand under a sheet
+          var lf = i ? pos[i - 1] : pos[i], rt = i < n - 1 ? pos[i + 1] : pos[i];
+          vel[i] += (fs + pull * (lf + rt - 2 * pos[i]) - home * pos[i] - drag * vel[i]) * hs;
+        }
+        for (i = 0; i < n; i++) {
+          pos[i] += vel[i] * hs;
+          if (pos[i] > lim) { pos[i] = lim; vel[i] *= -0.3; } else if (pos[i] < -lim) { pos[i] = -lim; vel[i] *= -0.3; }
+          if (pos[i] > 0.05 || pos[i] < -0.05 || vel[i] > 1 || vel[i] < -1) moving = 1;
+        }
+      }
+      return moving;
+    }
     var h = dt / 2;
     for (var sub = 0; sub < 2; sub++) {
       if (MODE === "chain") {
@@ -349,18 +370,17 @@
           }
         }
       } else {
-        var twist = MODE === "twist", gain = twist ? 0.03 : 9, limit = twist ? Math.PI : P.r * 1.2;
+        var gain = 0.03, limit = Math.PI;
         for (i = 0; i < n; i++) {
           var c = (i + 0.5) * P.w, ddx = c - ptr.x, f2 = 0;
           if (speed > 1 && ddx * ddx < r2 * 6.25) {
             var s = ddx < 0 ? -1 : 1;
-            f2 = twist ? push * gain * Math.exp(-ddx * ddx / r2) * (ptr.vx + 0.8 * s * Math.abs(ptr.vy)) * 10
-                       : push * gain * Math.exp(-ddx * ddx / r2) * (0.6 * ptr.vx + 0.7 * s * speed);
+            f2 = push * gain * Math.exp(-ddx * ddx / r2) * (ptr.vx + 0.8 * s * Math.abs(ptr.vy)) * 10;
           }
           vel[i] += (f2 - k * pos[i] - d * vel[i]) * h;
           pos[i] += vel[i] * h;
           if (pos[i] > limit) { pos[i] = limit; vel[i] *= -0.3; } else if (pos[i] < -limit) { pos[i] = -limit; vel[i] *= -0.3; }
-          var tiny = twist ? 0.002 : 0.05;
+          var tiny = 0.002;
           if (pos[i] > tiny || pos[i] < -tiny || vel[i] > tiny * 20 || vel[i] < -tiny * 20) moving = 1;
         }
       }
@@ -392,13 +412,17 @@
     }
     flush(n);
 
-    if (MODE === "slide") {
-      active.sort(function (p, q) { return Math.abs(pos[p]) - Math.abs(pos[q]); });   // the furthest pushed lie on top
+    if (MODE === "swell") {
       for (a = 0; a < active.length; a++) {
         i = active[a];
-        var x = edge[i] + pos[i] * dpr, w = edge[i + 1] - edge[i];
-        ctx.fillStyle = "rgba(0,0,0,0.28)"; ctx.fillRect(x - dpr, 0, w + 2 * dpr, Hd);   // a thin shadow under each loose strip
-        ctx.drawImage(front, edge[i], 0, w, Hd, x, 0, w, Hd);
+        var y = pos[i] * dpr, w = edge[i + 1] - edge[i];
+        ctx.drawImage(front, edge[i], 0, w, Hd, edge[i], y, w, Hd);
+        // light on the slope: the side of a ripple facing up is brighter
+        var slope = (pos[Math.min(n - 1, i + 1)] - pos[Math.max(0, i - 1)]) / (2 * P.w), glint = Math.max(-0.4, Math.min(0.4, slope * 0.4));
+        if (glint > 0.01 || glint < -0.01) {
+          ctx.fillStyle = glint > 0 ? "rgba(0,0,0," + glint.toFixed(3) + ")" : "rgba(255,255,255," + (-glint * 0.35).toFixed(3) + ")";
+          ctx.fillRect(edge[i], y, w, Hd);
+        }
       }
     } else if (MODE === "twist") {
       for (a = 0; a < active.length; a++) {
@@ -481,7 +505,7 @@
       row.appendChild(node("span", null, r.label)); row.appendChild(out); row.appendChild(input);
       body.appendChild(row); inputs[key] = { input: input, out: out, unit: r.unit };
     });
-    var names = { slide: ["Strips", "Underneath"], twist: ["Fronts", "Backs"], chain: ["Curtain", "Behind it"] }[MODE];
+    var names = { swell: ["Surface", "Underneath"], twist: ["Fronts", "Backs"], chain: ["Curtain", "Behind it"] }[MODE];
     ["c1", "c2"].forEach(function (key, i) {
       var row = node("label", "lab-row"), input = node("input");
       input.type = "color"; input.value = P[key];
