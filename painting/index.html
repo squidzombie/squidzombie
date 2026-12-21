@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>The living painting — SQUIDZOMBIE</title>
+  <meta name="description" content="A full-screen oil painting that never finishes. Brush strokes keep repainting one public-domain painting into the next, and with the microphone on, it listens.">
+  <meta property="og:title" content="The living painting">
+  <meta property="og:description" content="A painting that never finishes: brush strokes forever repainting one old picture into the next. Turn on the microphone and play it.">
+  <meta property="og:image" content="https://squidzombie.com/painting/og.jpg">
+  <meta property="og:url" content="https://squidzombie.com/painting/">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#050a12">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png">
+  <style>
+    :root {
+      --abyss: #050a12;
+      --ink: #dff7ef;
+      --biolume: #3dfbd8;
+      --glass: rgba(8, 14, 24, 0.5);
+      --edge: rgba(255, 255, 255, 0.16);
+      --serif: "Fraunces", Georgia, "Times New Roman", serif;
+      --shade: 0 1px 2px rgba(0, 0, 0, 0.85), 0 0 14px rgba(0, 0, 0, 0.65);
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html, body { height: 100%; background: var(--abyss); overflow: hidden; overscroll-behavior: none; }
+
+    body {
+      color: var(--ink);
+      font-family: "Space Grotesk", system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    #painting { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+    body.idle #painting { cursor: none; }
+
+    /* everything but the painting and its label fades when nobody is touching anything */
+    .ui { transition: opacity 0.7s ease; }
+    body.idle .ui { opacity: 0; pointer-events: none; }
+
+    .home {
+      position: fixed;
+      top: max(1rem, env(safe-area-inset-top));
+      left: max(1rem, env(safe-area-inset-left));
+      padding: 0.42rem 0.85rem;
+      border-radius: 999px;
+      border: 1px solid var(--edge);
+      background: var(--glass);
+      -webkit-backdrop-filter: blur(12px) saturate(1.4);
+      backdrop-filter: blur(12px) saturate(1.4);
+      color: var(--ink);
+      font-size: 0.8rem;
+      letter-spacing: 0.02em;
+      text-decoration: none;
+      transition: opacity 0.7s ease, border-color 0.2s;
+    }
+
+    .home:hover { border-color: var(--biolume); }
+
+    /* ── the foot: label on the left, controls on the right ── */
+
+    .foot {
+      position: fixed;
+      left: 0; right: 0; bottom: 0;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 1.25rem;
+      padding: 3.5rem max(1.1rem, env(safe-area-inset-right)) max(1.1rem, env(safe-area-inset-bottom)) max(1.1rem, env(safe-area-inset-left));
+      pointer-events: none;
+    }
+
+    .foot > * { pointer-events: auto; }
+
+    .foot::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background: linear-gradient(transparent, rgba(5, 10, 18, 0.55));
+      transition: opacity 0.7s ease;
+    }
+
+    body.idle .foot::before { opacity: 0; }
+
+    /* the painting's label stays, quietly, like the card beside a picture */
+    .credit {
+      min-width: 0;
+      max-width: min(34rem, 60vw);
+      font-size: 0.76rem;
+      line-height: 1.5;
+      letter-spacing: 0.02em;
+      color: rgba(223, 247, 239, 0.78);
+      text-shadow: var(--shade);
+      transition: opacity 0.7s ease;
+    }
+
+    body.idle .credit { opacity: 0.6; }
+
+    .credit.swap { animation: label-in 1.2s ease; }
+
+    @keyframes label-in { from { opacity: 0; transform: translateY(5px); } }
+
+    .credit a {
+      color: var(--ink);
+      font-family: var(--serif);
+      font-style: italic;
+      font-size: 1.02rem;
+      letter-spacing: 0;
+      text-decoration: none;
+    }
+
+    .credit a:hover, .credit a:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+
+    .credit .join { font-size: 0.72rem; padding: 0 0.35em; opacity: 0.8; }
+
+    .credit .line { display: block; }
+
+    .deck { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 0.6rem; }
+
+    .note {
+      max-width: 17.5rem;
+      text-align: right;
+      font-size: 0.7rem;
+      line-height: 1.45;
+      color: rgba(223, 247, 239, 0.82);
+      text-shadow: var(--shade);
+    }
+
+    .controls { display: flex; gap: 0.5rem; }
+
+    .controls button {
+      position: relative;
+      width: 44px;
+      height: 44px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      border: 1px solid var(--edge);
+      background: var(--glass);
+      -webkit-backdrop-filter: blur(12px) saturate(1.4);
+      backdrop-filter: blur(12px) saturate(1.4);
+      color: var(--ink);
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s, color 0.2s, box-shadow 0.12s;
+    }
+
+    .controls button:hover { border-color: var(--biolume); background: rgba(61, 251, 216, 0.14); }
+
+    .controls button:focus-visible, .home:focus-visible, .credit a:focus-visible, dialog button:focus-visible, dialog a:focus-visible {
+      outline: 2px solid var(--biolume);
+      outline-offset: 3px;
+    }
+
+    .controls svg {
+      width: 20px;
+      height: 20px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.7;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* listening: the button lights, and a ring swells with the sound it hears */
+    #b-mic[aria-pressed="true"] {
+      color: var(--abyss);
+      background: var(--biolume);
+      border-color: var(--biolume);
+      box-shadow: 0 0 0 calc(var(--level, 0) * 11px) rgba(61, 251, 216, 0.28), 0 0 22px rgba(61, 251, 216, 0.5);
+    }
+
+    #b-mic .off { display: none; }
+    #b-mic[aria-pressed="false"] .off { display: block; }
+
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+    .toast {
+      position: fixed;
+      top: max(1rem, env(safe-area-inset-top));
+      left: 50%;
+      max-width: calc(100vw - 2rem);
+      padding: 0.5rem 1rem;
+      border-radius: 999px;
+      border: 1px solid var(--edge);
+      background: rgba(8, 14, 24, 0.72);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+      font-size: 0.82rem;
+      text-align: center;
+      opacity: 0;
+      transform: translate(-50%, -8px);
+      transition: opacity 0.35s ease, transform 0.35s ease;
+      pointer-events: none;
+    }
+
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    /* ── the about panel ── */
+
+    dialog {
+      margin: auto;
+      width: min(36rem, calc(100vw - 2rem));
+      max-height: min(44rem, calc(100dvh - 2rem));
+      padding: 1.9rem 1.9rem 1.5rem;
+      overflow-y: auto;
+      border: 1px solid rgba(61, 251, 216, 0.22);
+      border-radius: 20px;
+      background: rgba(7, 12, 21, 0.93);
+      -webkit-backdrop-filter: blur(18px);
+      backdrop-filter: blur(18px);
+      color: var(--ink);
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+    }
+
+    dialog::backdrop { background: rgba(3, 6, 12, 0.45); }
+
+    dialog h1 { font-family: var(--serif); font-weight: 600; font-size: 1.9rem; line-height: 1.1; letter-spacing: -0.01em; }
+
+    dialog h1 em { font-weight: 500; color: var(--biolume); }
+
+    dialog h2 {
+      margin: 1.6rem 0 0.5rem;
+      font-size: 0.72rem;
+      font-weight: 500;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: #a99cff;
+    }
+
+    dialog p { margin-top: 0.8rem; font-size: 0.94rem; line-height: 1.65; color: rgba(223, 247, 239, 0.82); }
+
+    dialog .promise {
+      padding: 0.8rem 1rem;
+      border-radius: 12px;
+      border: 1px solid rgba(138, 255, 90, 0.3);
+      background: rgba(138, 255, 90, 0.06);
+      color: var(--ink);
+    }
+
+    dialog a { color: var(--biolume); text-underline-offset: 3px; }
+
+    #works { margin: 0.9rem 0 0 1.5rem; font-size: 0.84rem; line-height: 1.5; color: rgba(223, 247, 239, 0.7); }
+
+    #works li { padding: 0.28rem 0 0.28rem 0.2rem; }
+
+    #works li::marker { color: #a99cff; font-variant-numeric: tabular-nums; }
+
+    #works a { font-family: var(--serif); font-style: italic; font-size: 0.98rem; color: var(--ink); text-decoration: none; }
+
+    #works a:hover { text-decoration: underline; }
+
+    #works .now { color: var(--ink); }
+
+    #works .now::after { content: "  ← on the easel"; color: var(--biolume); font-size: 0.74rem; letter-spacing: 0.04em; }
+
+    dialog .keys { font-size: 0.8rem; color: rgba(223, 247, 239, 0.62); }
+
+    kbd {
+      display: inline-block;
+      min-width: 1.5em;
+      padding: 0 0.35em;
+      border-radius: 5px;
+      border: 1px solid var(--edge);
+      font: inherit;
+      text-align: center;
+      color: var(--ink);
+    }
+
+    dialog .shut {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      margin-top: 1.5rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--edge);
+      font-size: 0.85rem;
+    }
+
+    dialog button {
+      padding: 0.55rem 1.3rem;
+      border-radius: 999px;
+      border: 0;
+      background: var(--biolume);
+      color: var(--abyss);
+      font: 500 0.9rem "Space Grotesk", system-ui, sans-serif;
+      cursor: pointer;
+    }
+
+    /* no WebGL: a still picture and an honest note */
+    .still { display: none; }
+
+    .no-paint .still {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 2rem;
+      background: radial-gradient(ellipse at 50% 0%, #0e1c2e 0%, var(--abyss) 65%);
+      text-align: center;
+    }
+
+    .still p { max-width: 30rem; line-height: 1.7; color: rgba(223, 247, 239, 0.8); }
+
+    .still strong { display: block; margin-bottom: 0.6rem; font-family: var(--serif); font-size: 1.6rem; font-weight: 600; color: var(--ink); }
+
+    .still a { color: var(--biolume); }
+
+    .no-paint .foot, .no-paint #painting { display: none; }
+
+    @media (max-width: 640px) {
+      .foot { flex-direction: column; align-items: stretch; gap: 0.8rem; padding-top: 3rem; }
+      .credit { max-width: none; }
+      .deck { align-items: stretch; }
+      .note { max-width: none; text-align: left; }
+      .controls { justify-content: space-between; }
+      .controls button { width: 48px; height: 48px; }
+      dialog { padding: 1.4rem 1.25rem 1.2rem; }
+      dialog h1 { font-size: 1.6rem; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .ui, .credit, .toast, .foot::before { transition-duration: 0.01s; }
+      .credit.swap { animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="painting" role="img" aria-label="A painting that keeps repainting itself"></canvas>
+
+  <a class="home ui" href="../">← squidzombie.com</a>
+
+  <div class="foot">
+    <p class="credit" id="credit"></p>
+    <div class="deck ui">
+      <p class="note">Sound is analysed in your browser only. It is never recorded and never sent anywhere.</p>
+      <div class="controls" role="toolbar" aria-label="Painting controls">
+        <button id="b-mic" type="button" aria-pressed="false" title="Microphone (M)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v5.5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5.8 11.5a6.2 6.2 0 0 0 12.4 0M12 17.7V21"/><path class="off" d="M4 4l16 16"/></svg>
+          <span class="sr" id="mic-label">Turn the microphone on</span>
+        </button>
+        <button id="b-next" type="button" title="Next painting (N)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5.5l9 6.5-9 6.5z"/><path d="M18 5.5v13"/></svg>
+          <span class="sr">Next painting</span>
+        </button>
+        <button id="b-full" type="button" title="Full screen (F)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+          <span class="sr">Full screen</span>
+        </button>
+        <button id="b-save" type="button" title="Save a snapshot (S)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14"/></svg>
+          <span class="sr">Save a snapshot</span>
+        </button>
+        <button id="b-info" type="button" title="About (?)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M12 11v5.5M12 7.6v.2"/></svg>
+          <span class="sr">About this painting</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <p class="toast" id="toast" role="status" aria-live="polite"></p>
+
+  <dialog id="about" aria-labelledby="about-h">
+    <h1 id="about-h">A painting that <em>never finishes.</em></h1>
+    <p>A few hundred brushes are at work on this canvas at once. Each takes its colour from an old painting underneath and lays it down as oil: broad strokes first, then finer ones wherever the canvas is furthest from the picture. It is never wiped. When the picture underneath is swapped for the next, the same brushes simply paint over the old one, and now and then two pictures share the canvas for a while.</p>
+    <p>The light follows your clock: gold in the morning, blue and violet at night. Move the pointer, or drag a finger, to stir the paint.</p>
+
+    <h2>It listens, if you let it</h2>
+    <p>Turn on the microphone and talk, and the strokes thicken. Clap and it throws colour. Play music and it moves with the beat. Go quiet and it settles into a slow drift.</p>
+    <p class="promise">Sound is analysed in your browser, a moment at a time, and nowhere else. Nothing is recorded, stored or sent anywhere.</p>
+
+    <h2>The paintings</h2>
+    <p id="works-intro"></p>
+    <ol id="works"></ol>
+
+    <p class="keys"><kbd>M</kbd> microphone &nbsp; <kbd>N</kbd> next &nbsp; <kbd>F</kbd> full screen &nbsp; <kbd>S</kbd> save &nbsp; <kbd>?</kbd> this panel</p>
+    <form method="dialog" class="shut">
+      <a href="../">← squidzombie.com</a>
+      <button type="submit" autofocus>Back to the painting</button>
+    </form>
+  </dialog>
+
+  <div class="still">
+    <p><strong>This painting can’t start here.</strong>It needs WebGL 2, which this browser doesn’t have or has switched off. Any current browser on a phone or a computer will show it. <a href="../">Back to squidzombie.com</a></p>
+  </div>
+  <noscript><div class="still" style="display:grid;position:fixed;inset:0;place-items:center;padding:2rem;text-align:center"><p><strong>The painting is painted by a script.</strong>Turn JavaScript on and it will start.</p></div></noscript>
+
+  <script src="scenes.js"></script>
+  <script src="painting.js"></script>
+  <script src="sound.js"></script>
+  <script src="page.js"></script>
+</body>
+</html>

@@ -1,0 +1,75 @@
+# The living painting's pictures, in the order of the journey: a medieval entrance, slowly becoming an empty field.
+# One work per line, tab-separated:
+#   source	id	options	title	artist	date	institution
+# source   met, aic or commons
+# id       the Met object ID, the Art Institute artwork ID, or the Commons file title
+# options  space-separated, all optional:
+#            fx=0.2 fy=0.6   what to keep in view when the picture is cropped to fill a screen (0 to 1; 0.5 is the middle)
+#            trim=0.03       cut this much more off every side (a fraction), for a frame the automatic trim can't see
+# The last four columns override what the source says; Commons needs them, since its own fields are free text.
+# After changing this file run:  python3 -I tools/painting/build.py <cache-dir>
+#
+# I. The gate and the walls
+met	436557	fx=0.15
+met	435646	trim=0.02
+met	437171	fx=0.15
+aic	60755	fx=0.35
+met	10500	fx=0.8
+aic	16376	fx=0.42
+met	437472
+met	436455
+met	435922
+# Waiting on Wikimedia, which was limiting downloads from the build machine to one every ten minutes.
+# Its record says public domain; remove the # to include it on the next build:
+#commons	File:Caspar David Friedrich - Abtei im Eichwald - Google Art Project.jpg	fy=0.6	The Abbey in the Oakwood	Caspar David Friedrich	1809–10	Alte Nationalgalerie, Berlin
+met	439122	fy=0.42
+# II. Inside
+aic	5288
+aic	64979
+met	438659
+met	928532	fx=0.6
+met	436569
+met	438948	fy=0.62
+met	436675	fx=0.62
+aic	28560
+met	441933
+# III. Out through the town
+aic	20684	fx=0.68
+aic	16571
+met	436575
+met	437853
+# IV. The harbour, dusk into night
+met	437309
+met	11396	fx=0.3
+met	439343
+met	437979
+met	11136	fx=0.3
+met	441379	fx=0.62
+met	11979
+met	435683
+met	438417
+# V. Open country
+aic	14620
+met	435968	fx=0.55
+met	437549
+met	436535	fx=0.72
+met	11145	fx=0.55
+aic	64818
+met	437097
+met	11050	fx=0.7 fy=0.6
+aic	109938
+# VI. The empty field
+met	11053
+met	437079	trim=0.03
+aic	874	fx=0.25
+met	10944	fx=0.6
+met	439333	fx=0.55
+aic	62393	fy=0.45
+aic	81545
+met	12842
+aic	16564
+met	11235
+met	438951	trim=0.04 fx=0.6 fy=0.7
+# Also waiting on Wikimedia (licence not yet checked; the build checks it):
+#commons	File:Caspar David Friedrich - Der Mönch am Meer - Google Art Project.jpg		The Monk by the Sea	Caspar David Friedrich	1808–10	Alte Nationalgalerie, Berlin
+met	438849	trim=0.045
