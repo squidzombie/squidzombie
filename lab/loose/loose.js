@@ -58,7 +58,7 @@
   for (var i = 0; i < 10; i++) {
     var tent = i > 7, t0 = tent ? (i === 8 ? -0.32 : 0.32) : (i - 3.5) / 3.5, n = tent ? 18 : 12;
     arms.push({ tent: tent, t: t0, side: t0 < 0 ? -1 : 1, n: n, len: tent ? 112 : 60 + (i % 3) * 7, w: tent ? 2.3 : 4.1, ph: Math.random() * 9, seg: 5,
-      p: Array.from({ length: n + 1 }, function () { return { x: 0, y: 0, px: 0, py: 0 }; }), grip: null, step: 1, fx: 0, fy: 0, reach: null });
+      p: Array.from({ length: n + 1 }, function () { return { x: 0, y: 0, px: 0, py: 0 }; }), grip: null, until: 0, step: 1, fx: 0, fy: 0, reach: null });
   }
   function toDoc(mx, my) { var c = Math.cos(q.a) * q.s, s = Math.sin(q.a) * q.s; mx -= 50; my -= 60; return { x: q.x + mx * c - my * s, y: q.y + mx * s + my * c }; }
   function sealSpot() { var r = seal.getBoundingClientRect(), k = r.width / 300; return { x: r.left + scrollX + (84 + 50 * 1.32) * k, y: r.top + scrollY + (67.1 + 60 * 1.32) * k, s: 1.32 * k, r: 104 * k }; }
@@ -73,17 +73,20 @@
     });
   }
 
+  var STRETCH = 1.3;                             // the furthest an arm goes, in its own lengths
   function stepArms(dt, now) {
     var speed = Math.hypot(q.vx, q.vy), trail = clamp(speed / 260, 0, 1), asleep = mood === "sleep";
     arms.forEach(function (m) {
       var base = toDoc(50 + m.t * 7, 75), n = m.n, tip = m.p[n], k, j;
+      var full = m.len * q.s, want = full / n, most = full * STRETCH;
+      if (m.grip) { var hp = gripPoint(m.grip); if (m.until && now > m.until || Math.hypot(hp.x - base.x, hp.y - base.y) > most) { m.grip = null; m.until = 0; } }
       var goal = m.reach || (m.grip ? gripPoint(m.grip) : null);
-      var full = m.len * q.s, want = full / n;
       if (goal) {
         m.step = Math.min(1, m.step + dt * (m.reach ? 2.6 : 4.2));
         var e = m.step * m.step * (3 - 2 * m.step), lift = Math.sin(m.step * Math.PI) * 16 * q.s;
         var gx = m.fx + (goal.x - m.fx) * e, gy = m.fy + (goal.y - m.fy) * e - lift, d = Math.hypot(gx - base.x, gy - base.y);
-        want = clamp(d * 1.14, full * 0.4, full * 1.35) / n;
+        if (d > most) { gx = base.x + (gx - base.x) * most / d; gy = base.y + (gy - base.y) * most / d; d = most; }
+        want = clamp(d * 1.14, full * 0.4, full * STRETCH) / n;
         tip.x = gx; tip.y = gy;
       } else { m.fx = tip.x; m.fy = tip.y; m.step = 0; }
       m.seg += (want - m.seg) * 0.2;
@@ -108,12 +111,17 @@
           u.x += dx * diff * fu; u.y += dy * diff * fu; v.x -= dx * diff * fv; v.y -= dy * diff * fv;
         }
       }
+      if (!goal) for (k = 0; k < n; k++) {         // and in a fast dash the arm keeps up with the body
+        var h = m.p[k], o = m.p[k + 1], ex = o.x - h.x, ey = o.y - h.y, el = Math.hypot(ex, ey), cap = m.seg * 1.12;
+        if (el > cap) { o.x = h.x + ex * cap / el; o.y = h.y + ey * cap / el; }
+      }
     });
   }
 
   // ---- gripping: arms walk across whatever it is climbing ----
   function gripPoint(gr) { return gr.letter ? { x: gr.letter.hx + gr.letter.ox + gr.dx, y: gr.letter.hy + gr.letter.oy + gr.dy } : gr; }
-  function letGo() { arms.forEach(function (m) { m.grip = null; }); }
+  // leaving calmly, each arm clings a moment longer; stepArms drops it sooner if it is pulled too far
+  function letGo(slowly) { arms.forEach(function (m) { if (slowly && m.grip) m.until = now + rand(0.1, 0.6); else m.grip = null; }); }
   function walkArms(points) {
     var busy = 0;
     arms.forEach(function (m) { if (m.grip && m.step < 1) busy++; });
@@ -133,14 +141,14 @@
         var c = Math.abs(gp.x - wx) + Math.random() * 12;
         if (c < bd) { bd = c; best = p; }
       });
-      if (best || m.grip) { m.fx = m.p[m.n].x; m.fy = m.p[m.n].y; m.step = 0; m.grip = best; busy++; }
+      if (best || m.grip) { m.fx = m.p[m.n].x; m.fy = m.p[m.n].y; m.step = 0; m.grip = best; m.until = 0; busy++; }
     });
   }
 
   // ---- moods ----
   var mood = "caged", moodT = 0, goal = { x: 0, y: 0 }, perch = null, carry = null, theft = null, food = null, bored = 0, scare = 0, visitTo = null, urgent = false;
   var lastTouch = performance.now() / 1000;
-  function set(m) { mood = m; moodT = 0; urgent = false; if (m !== "perch") { letGo(); if (perch && perch.thing) perch.thing.hold = 0; perch = null; } if (theft && m !== "perch") { theft = null; } arms.forEach(function (a) { a.reach = null; }); }
+  function set(m) { mood = m; moodT = 0; urgent = false; letGo(m === "roam" || m === "perch" || m === "drowse"); if (perch && perch.thing) perch.thing.hold = 0; if (m !== "perch") perch = null; if (theft && m !== "perch") { theft = null; } arms.forEach(function (a) { a.reach = null; }); }
   function inView(x, y, m) { return x > m && x < vw - m && y > scrollY + m && y < scrollY + vh - m; }
   function roam() {
     set("roam");
