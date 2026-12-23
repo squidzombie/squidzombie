@@ -13,7 +13,7 @@ html, body { height: 100%; overflow: hidden; background: #050a12; color: var(--i
 .bar { position: fixed; left: 0; right: 0; height: clamp(0px, calc((100vh - 100vw / 2.2) / 2), 12vh); background: #030204; transition: transform 1.6s cubic-bezier(0.6, 0, 0.2, 1); }
 .bar.top { top: 0; transform: translateY(-101%); }
 .bar.bottom { bottom: 0; transform: translateY(101%); }
-[data-mode="film"] .bar { transform: none; }
+[data-mode="film"]:not(.opening) .bar { transform: none; }
 
 #loading, #hint, #tablehint { position: fixed; left: 0; right: 0; text-align: center; padding: 0 1rem; color: var(--dim); pointer-events: none; }
 #loading { top: 48%; }
@@ -27,11 +27,6 @@ html, body { height: 100%; overflow: hidden; background: #050a12; color: var(--i
 #caption.on { opacity: 1; }
 #caption b { display: block; font-size: 0.86rem; font-weight: 500; color: #ffc27a; margin-bottom: 0.15rem; }
 #caption span { font-family: var(--serif); font-size: clamp(1.3rem, 2.7vw, 2.1rem); line-height: 1.25; text-wrap: balance; }
-
-#title { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; opacity: 0; transition: opacity 1.1s; background: rgba(4, 1, 6, 0.42); }
-#title em { font-family: var(--serif); font-weight: 600; font-size: clamp(3.2rem, 11vw, 9rem); line-height: 1; color: #ffe9c4; text-shadow: 0 6px 0 #6e0f14, 0 0 60px rgba(4, 1, 6, 0.9); }
-#title span { margin-top: 1.2rem; font-size: clamp(1rem, 1.6vw, 1.3rem); color: var(--teal); }
-.titled #title { opacity: 1; }
 
 #controls { position: fixed; left: 0; right: 0; bottom: max(1rem, env(safe-area-inset-bottom)); display: flex; justify-content: center; flex-wrap: wrap; gap: 0.5rem; padding: 0 0.75rem; opacity: 0; transition: opacity 0.5s; }
 .ready #controls { opacity: 0.45; }

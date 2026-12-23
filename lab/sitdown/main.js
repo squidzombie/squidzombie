@@ -8,9 +8,9 @@ import { makeRoom, TABLE } from './room.js';
 import { makeDon, makeCrab, makeEel, makeTiny } from './cast.js';
 import { sound } from './sound.js';
 
-const $ = q => document.querySelector(q), stage = $('#stage'), cap = $('#caption'), ui = $('#controls'), card = $('#title'), hint = $('#hint');
+const $ = q => document.querySelector(q), stage = $('#stage'), cap = $('#caption'), ui = $('#controls'), hint = $('#hint');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, B = 11.8, V = (x, y, z) => new T.Vector3(x, y, z);
-const CRASH = B + 9.75, LAND = B + 10.22, POP = B + 11.95, SWAP = B + 29.5, END = B + 40;
+const CRASH = B + 9.75, LAND = B + 10.22, POP = B + 11.95, SWAP = B + 29.5, OUT = B + 33.1, END = B + 36.5;          // OUT: "Deal." is said, and the table opens up
 
 // who says what: start, end (in room time), who, line
 const LINES = [
@@ -95,25 +95,24 @@ const SHOTS = [                                   // from, camera from → to, l
   [21.05, [1.1, 3.6, 2.1], [1.25, 3.6, 1.8], [2.85, 3.75, -0.5], [2.85, 3.75, -0.5], 44],
   [22.75, [1.5, 1.85, 3.7], [1.2, 1.85, 3.2], [0, 2.8, 0.6], [0, 2.8, 0.6], 50],
   [26.1, [-0.95, 2.2, 0.1], [-0.8, 2.15, -0.1], [0.1, 3.75, -3.2], [0.1, 4.05, -4], 66],
-  [29.5, [0, 2.7, 4.7], [0, 2.75, 3.0], [0, 3.05, -2], [0, 3.1, -2.4], 46],
-  [33.5, [0, 4.3, 2.3], [0, 15.5, 1.7], [0, 2.3, -1.6], [0, 1.4, -0.5], 48]
+  [29.5, [0, 2.7, 4.7], [0, 2.75, 3.0], [0, 3.05, -2], [0, 3.1, -2.4], 46]
 ];
 const at = { don: V(0, 3.5, -2.6), crab: V(-2.8, 3.4, -0.5), eel: V(2.7, 4, -0.4), boss: V(0, 2.85, 0.6), splat: V(0, 1.6, 0.6), seat: V(0, 3.3, -2.6), sky: V(0, 7.5, 0.3), up: V(0, 6, -3.4) };
 const spare = V(0, 0, 0);
 function acting(t) {                              // everything that depends on where we are in the scene
-  const b = t - B, live = mode === 'table', T1 = live ? 99 : t, f = x => smooth(x, x + 0.18, b), swapped = t >= SWAP, crashd = t > CRASH;
+  const b = t - B, live = mode === 'table', free = live ? 1 : smooth(OUT, END - 0.1, t), f = x => smooth(x, x + 0.18, b), swapped = t >= SWAP, crashd = t > CRASH;
   const say = {}; LINES.forEach(l => { if (t > l[0] && t < l[1] - 0.25) say[l[2]] = l[3]; }); if (live && chat && clock - chatT < chat.len) say[chat.who] = chat.text;
   const talk = w => say[w] && say[w] !== '…' ? Math.pow(Math.abs(Math.sin(clock * 11) * Math.sin(clock * 6.3 + 1)), 0.7) : 0, blink = o => (clock + o) % 3.9 < 0.13 ? 1 : 0;
   const speaker = Object.keys(say)[0], bossAt = swapped ? at.seat : t < POP + 0.2 ? at.splat : at.boss, jump = ring(t, CRASH + 0.1, 9, 3.2) + ring(t, POP + 0.25, 9, 3.6) * 0.6;
-  let focus = !crashd ? at[speaker] || at.don : t < LAND ? at.sky : bossAt; const cursor = live ? spare.set(soft[0] * 3.4, 2.6 + soft[1] * 2, 3.6) : null;
+  let focus = !crashd ? at[speaker] || at.don : t < LAND ? at.sky : bossAt; const cursor = spare.copy(bossAt).lerp(V(soft[0] * 3.4, 2.6 + soft[1] * 2, 3.6), free);     // free: how far the scene has been handed to whoever is watching
   const fear = crashd ? (swapped ? 0.35 : 1) : 0, tinyOn = kf(b, [[26.9, 0], [27.7, 1]]);
   // the Don
   const puff = clamp(smooth(CRASH + 0.12, CRASH + 0.42, t) * 1 - smooth(27.9 + B, 29 + B, t) * 1.25 + ring(t, CRASH + 0.42, 22, 5) * 0.12, -0.3, 1.2), sink = Math.pow(smooth(28.1, 29.3, b), 1.4);
   if (swapped) { don.g.position.set(2.05, -0.72, -3.2); don.g.rotation.y = -0.32; don.g.scale.setScalar(0.8); } else { don.g.position.set(0, -sink * 2.9 + Math.max(0, jump) * 0.25, -3.05); don.g.rotation.y = 0; don.g.scale.setScalar(1); }
-  don.update(clock, { talk: talk('don'), puff: swapped ? hop.don || 0 : puff, look: b > 27.5 && !swapped ? at.up : live && !hop.don ? cursor : speaker === 'don' && !crashd ? (b < 8 ? at.crab : at.eel) : focus, fear: Math.max(fear, 0), blink: blink(0), turn: !crashd ? (b < 3.6 ? Math.sin(b * 1.6) * 0.25 : b > 8 ? 0.25 : 0) : 0, nod: b > 27.4 && !swapped ? -0.3 * f(27.4) : crashd && t < LAND ? -0.25 : swapped ? 0.06 : 0, hop: Math.max(0, jump) });
-  crab.g.position.y = Math.max(0, jump) * 0.22; crab.update(clock, { talk: talk('crab'), look: live && !hop.crab ? cursor : focus, fear, blink: blink(1.3), turn: crashd ? 0.1 : speaker === 'don' ? 0.2 : 0, hop: Math.max(0, jump) + (hop.crab || 0) * 0.5, nod: crashd && t < LAND ? -0.3 : swapped && !live ? 0.16 : 0 });
-  eel.g.position.y = Math.max(0, jump) * 0.2; eel.update(clock, { talk: talk('eel'), look: live && !hop.eel ? cursor : focus, fear, dry: swapped && !live, blink: blink(2.4), turn: crashd ? 0.3 : speaker === 'don' ? 0.1 : 0.42, hop: Math.max(0, jump) + (hop.eel || 0) * 0.5, nod: crashd && t < LAND ? -0.35 : swapped && !live ? 0.16 : 0 });
-  tiny.update(clock, { on: swapped ? 1 : tinyOn, look: swapped ? (live ? cursor : at.boss) : at.don, talk: talk('tiny') });
+  don.update(clock, { talk: talk('don'), puff: swapped ? hop.don || 0 : puff, look: b > 27.5 && !swapped ? at.up : free && !hop.don ? cursor : speaker === 'don' && !crashd ? (b < 8 ? at.crab : at.eel) : focus, fear: Math.max(fear, 0), blink: blink(0), turn: !crashd ? (b < 3.6 ? Math.sin(b * 1.6) * 0.25 : b > 8 ? 0.25 : 0) : 0, nod: b > 27.4 && !swapped ? -0.3 * f(27.4) : crashd && t < LAND ? -0.25 : swapped ? 0.06 : 0, hop: Math.max(0, jump) });
+  crab.g.position.y = Math.max(0, jump) * 0.22; crab.update(clock, { talk: talk('crab'), look: free && !hop.crab ? cursor : focus, fear, blink: blink(1.3), turn: crashd ? 0.1 : speaker === 'don' ? 0.2 : 0, hop: Math.max(0, jump) + (hop.crab || 0) * 0.5, nod: crashd && t < LAND ? -0.3 : swapped ? 0.16 * (1 - free) : 0 });
+  eel.g.position.y = Math.max(0, jump) * 0.2; eel.update(clock, { talk: talk('eel'), look: free && !hop.eel ? cursor : focus, fear, dry: swapped && !live, blink: blink(2.4), turn: crashd ? 0.3 : speaker === 'don' ? 0.1 : 0.42, hop: Math.max(0, jump) + (hop.eel || 0) * 0.5, nod: crashd && t < LAND ? -0.35 : swapped ? 0.16 * (1 - free) : 0 });
+  tiny.update(clock, { on: swapped ? 1 : tinyOn, look: swapped ? cursor : at.don, talk: talk('tiny') });
   // the boss
   boss.face.emissive.setHex(0x159482);
   const s = boss.root, SC = 0.02; s.scale.setScalar(SC); s.visible = t > CRASH;
@@ -124,7 +123,7 @@ function acting(t) {                              // everything that depends on 
     const lx = kf(b, [[14.35, 0], [14.7, -1], [15.2, -1], [15.6, 1], [16.1, 1], [16.45, 0]]);
     boss.pose({ t: clock, puff, bend: e, wave: t < LAND ? 0.5 : 0.05, up: t < LAND ? 0.45 * (1 - u) : 0, squash: t < POP + 0.5 ? 0 : ring(t, POP + 0.5, 14, 5) * 0.3, look: [lx, b > 22.7 ? -0.1 : 0], lid: b > 22.7 ? 0.42 : b > 14 ? (blink(0.7) || 0.3) : blink(0.7) });
   } else {
-    const h = hop.boss || 0; s.position.set(0, 3.0 + Math.sin(clock * 1.6) * 0.012 + h * 0.18, -2.35); s.rotation.set(0, live ? soft[0] * 0.12 : 0, Math.sin(clock * 0.9) * 0.015); boss.pose({ t: clock, puff: 1, bend: 0.0, wave: 0.12, look: live ? [soft[0], soft[1]] : [0, -0.1], lid: blink(0.7) || (live ? 0.22 : 0.36), squash: h * 0.2 });
+    const h = hop.boss || 0; s.position.set(0, 3.0 + Math.sin(clock * 1.6) * 0.012 + h * 0.18, -2.35); s.rotation.set(0, soft[0] * 0.12 * free, Math.sin(clock * 0.9) * 0.015); boss.pose({ t: clock, puff: 1, bend: 0.0, wave: 0.12, look: [soft[0] * free, mix(-0.1, soft[1], free)], lid: blink(0.7) || mix(0.36, 0.22, free), squash: h * 0.2 });
   }
   // a fedora comes down after it, in its own time
   const hf = clamp((b - 12.5) / 1.5), hat = boss.hat; hat.visible = b > 12.5; const sway = Math.sin(hf * 13) * (1 - hf), top = 49;
@@ -135,9 +134,10 @@ function acting(t) {                              // everything that depends on 
   room.tick(live ? t + clock - turn : t, CRASH, LAND, tips);
 
   // camera
-  if (live) { const wide = cam.aspect < 1 ? 1.3 : 1; aim([soft[0] * 0.9, 3.0 + soft[1] * 0.5, 5.3], [soft[0] * 0.2, 2.95, -1.6], 50, 1.15 * (wide > 1 ? 0.95 : 1)); return; }
-  let i = SHOTS.length - 1; while (i && b < SHOTS[i][0]) i--; const S = SHOTS[i], end = i < SHOTS.length - 1 ? SHOTS[i + 1][0] : 40; let e = clamp((b - S[0]) / (end - S[0])); if (i === SHOTS.length - 1) e = e * e * (3 - 2 * e); else if (i === 5) e = smooth(9.95, 10.35, b); else if (i === 6) e = smooth(11.9, 12.7, b);
-  const p = S[1].map((v, j) => mix(v, S[2][j], e)), l = S[3].map((v, j) => mix(v, S[4][j], e)), sh = t > LAND && !calm ? Math.exp(-(t - LAND) * 5) * 0.13 : 0; p[0] += Math.sin(t * 71) * sh + soft[0] * 0.06; p[1] += Math.sin(t * 93) * sh + soft[1] * 0.04; aim(p, l, S[5], i === 0 || i === 6 || i === 13 ? 1.05 : 0.85);
+  const open = [[soft[0] * 0.9, 3.0 + soft[1] * 0.5, 5.3], [soft[0] * 0.2, 2.95, -1.6], 50, cam.aspect < 1 ? 1.09 : 1.15]; if (live) return aim(...open);
+  let i = SHOTS.length - 1; while (i && b < SHOTS[i][0]) i--; const S = SHOTS[i], end = i < SHOTS.length - 1 ? SHOTS[i + 1][0] : 33.6; let e = clamp((b - S[0]) / (end - S[0])); if (i === SHOTS.length - 1) e = e * (2 - e); else if (i === 5) e = smooth(9.95, 10.35, b); else if (i === 6) e = smooth(11.9, 12.7, b);
+  const p = S[1].map((v, j) => mix(v, S[2][j], e)), l = S[3].map((v, j) => mix(v, S[4][j], e)), sh = t > LAND && !calm ? Math.exp(-(t - LAND) * 5) * 0.13 : 0; p[0] += Math.sin(t * 71) * sh + soft[0] * 0.06; p[1] += Math.sin(t * 93) * sh + soft[1] * 0.04; const need = i === 0 || i === 6 || i === 13 ? 1.05 : 0.85, to = (a, b) => a.map((v, j) => mix(v, b[j], free));
+  aim(to(p, open[0]), to(l, open[1]), mix(S[5], open[2], free), mix(need, open[3], free));       // the last shot eases back into your seat at the table
 }
 
 // ---------------------------------------------------------------- sounds that happen once, at a moment
@@ -156,7 +156,7 @@ function seek(t) { m = t; if (t >= END) { m = END; setMode('table'); } else setM
 function render() {
   if (mode === 'seal') fall(0, clock); else if (m < B) fall(m, clock); else acting(m);
   const inCity = mode === 'seal' || m < B, sc = inCity ? city.scene : room.scene; if (boss.root.parent !== sc) sc.add(boss.root); if (inCity) { boss.root.visible = true; city.tick(clock); }
-  document.body.classList.toggle('titled', mode === 'film' && m > B + 35.2); document.body.classList.toggle('dark', mode === 'film' && (m > SWAP - 0.16 && m < SWAP + 0.1 || m > END - 0.35 || m > B - 0.05 && m < B + 0.08));
+  document.body.classList.toggle('opening', mode === 'film' && m > OUT + 0.4); document.body.classList.toggle('dark', mode === 'film' && (m > SWAP - 0.16 && m < SWAP + 0.1 || m > B - 0.05 && m < B + 0.08));
   caption(); renderer.render(sc, cam);
 }
 let sealT = 0;
@@ -166,7 +166,7 @@ function frame(ms) {
   soft[0] += (mouse[0] - soft[0]) * Math.min(1, dt * 5); soft[1] += (mouse[1] - soft[1]) * Math.min(1, dt * 5); for (const k in hop) hop[k] = Math.max(0, hop[k] - dt * 1.4);
   if (mode === 'seal') { sealT += dt; if (sealT > 7 && !calm) play(); }
   if (mode === 'film') { const was = m; m += dt; if (calm && m > 3 && m < B) m = B; CUES.forEach(c => { if (c[0] > was && c[0] <= m) c[1](); }); if (m >= END) { m = END; setMode('table'); } }
-  const f = mode === 'film', falling = f && m > HINGE && m < B; sound.mix(falling ? smooth(HINGE, 6, m) : 0, falling ? smooth(HINGE, B, m) : 0, f && m > 1.6 && m < B ? smooth(1.6, 4, m) : 0, mode === 'table' ? 0.8 : f && m >= B ? (m < CRASH ? 0.7 : m < SWAP + 1.4 ? 0 : smooth(SWAP + 1.4, SWAP + 2.4, m)) : 0);
+  const f = mode === 'film', falling = f && m > HINGE && m < B; sound.mix(falling ? smooth(HINGE, 6, m) : 0, falling ? smooth(HINGE, B, m) : 0, f && m > 1.6 && m < B ? smooth(1.6, 4, m) : 0, mode === 'table' ? 0.8 : f && m > OUT ? mix(1, 0.8, smooth(OUT, END, m)) : f && m >= B ? (m < CRASH ? 0.7 : m < SWAP + 1.4 ? 0 : smooth(SWAP + 1.4, SWAP + 2.4, m)) : 0);
   render();
 }
 
