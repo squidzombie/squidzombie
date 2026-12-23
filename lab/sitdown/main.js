@@ -58,10 +58,11 @@ const swing = t => t < 1.5 ? ring(t, 0.55, 26, 6) * 0.02 : t < 3 ? kf(t, [[1.5, 
 function drop(t) { const u = clamp((t - HINGE) / (B - 0.05 - HINGE)); return Math.pow(u, 1.55) * (TOP - 46 - 15); }        // the cut comes while it is still above the glass
 function fall(t, idle) {
   const th = swing(t), r = city.dr, free = Math.max(0, t - HINGE), out = smooth(HINGE, HINGE + 1.7, t), s = boss.root, bob = Math.sin(idle * Math.PI / 3) * 0.03 * (1 - smooth(0, 0.6, t));
-  const cy = TOP - r + Math.cos(Math.min(th, th0)) * r, cz = -Math.sin(Math.min(th, th0)) * r, y = cy - drop(t), z = mix(cz, CZ, out);
-  city.wall.visible = t < 5.6; city.door.visible = true; city.leak.material.opacity = smooth(1.5, 3.2, t) * 0.8 * (1 - smooth(4, 4.8, t));
-  if (t < HINGE) { city.door.position.set(0, TOP - r, 0); city.slab.position.set(0, r, 0); city.door.rotation.set(-th, 0, 0); city.slab.rotation.set(0, 0, 0); }
-  else { city.door.position.set(0, 0, 0); city.door.rotation.set(0, 0, 0); const off = Math.max(0, t - 3.7), away = Math.max(0, t - 5.0), gap = 3.3 * Math.pow(off, 1.7); city.door.visible = t < 8; city.slab.position.set(away * away * 0.6, y - 0.1 - gap, z - away * 0.8); city.slab.rotation.set(-th0 - away * 2.3, away * 1.2, 0); }
+  // the disc slips back to the far lip of the hole, then tips over that
+  const lip = -0.22 - 0.13 * smooth(0.55, 0.7, t), cy = TOP - r + Math.cos(th) * r + Math.sin(th) * 0.22, cz = lip + Math.cos(th) * 0.22 - Math.sin(th) * r, y = cy - drop(t), z = mix(cz, CZ, out);
+  city.wall.visible = t < 5.6; city.door.visible = true; city.leak.material.opacity = smooth(1.5, 3.2, t) * 0.8 * (1 - smooth(3.6, 4.3, t));
+  if (t < HINGE) { city.door.position.set(0, TOP - r, lip); city.slab.position.set(0, r, 0.22); city.door.rotation.set(-th, 0, 0); city.slab.rotation.set(0, 0, 0); }
+  else { city.door.position.set(0, 0, 0); city.door.rotation.set(0, 0, 0); const off = Math.max(0, t - 3.7), away = Math.max(0, t - 5.0), gap = 3.3 * Math.pow(off, 1.7); city.door.visible = t < 8; city.slab.position.set(away * away * 0.6, y - 0.1 * smooth(HINGE, HINGE + 0.2, t) - gap, z - away * 0.8); city.slab.rotation.set(-th0 - away * 2.3, away * 1.2, 0); }
   const n = 0.11, spin = smooth(4.9, 8.2, t);
   s.scale.setScalar(R * 1.32); s.position.set(Math.sin(free * 1.1) * 0.7 * out, y, z); s.rotation.set(-th, 0, 0);
   if (t < HINGE) { s.position.y += Math.sin(th) * n + Math.cos(th) * (bob - 0.031 * 0); s.position.z += Math.cos(th) * n - Math.sin(th) * bob; }

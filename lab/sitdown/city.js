@@ -149,7 +149,7 @@ export function makeCity(ringText) {
   const words = mesh(new T.PlaneGeometry(300 * R, 300 * R), flat(0xffffff, { map: ringText, transparent: true }), { at: [0, 0, 0.012], in: wall });
   const dust = [], dc = [], cols = [[0.24, 0.98, 0.85], [0.54, 1, 0.35], [0.54, 0.42, 1]]; for (let i = 0; i < 170; i++) { dust.push((r() - 0.5) * 26, (r() - 0.5) * 15, 0.2 + r() * 5); dc.push(...cols[r() * 3 | 0]); }
   const dg = new T.BufferGeometry(); dg.setAttribute('position', new T.Float32BufferAttribute(dust, 3)); dg.setAttribute('color', new T.Float32BufferAttribute(dc, 3)); const motes = new T.Points(dg, new T.PointsMaterial({ size: 0.045, vertexColors: true, transparent: true, opacity: 0.6, depthWrite: false })); wall.add(motes);
-  const leak = glow(0xff2a1c, 9, [0, 0, -0.9], wall, 0);
+  const leak = glow(0xff2a1c, 14, [0, 0, -9.5], wall, 0);
 
   // the door: the disc the squid is stuck to
   const door = group(scene), slab = group(door), dr = hole - 0.012;
