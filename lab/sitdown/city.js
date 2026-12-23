@@ -159,7 +159,7 @@ export function makeCity(ringText) {
   scene.add(new T.AmbientLight(0x6f86b8, 1.5)); const key = new T.DirectionalLight(0xdfeaff, 2.4); key.position.set(-6, 5, 5); scene.add(key); const red = new T.DirectionalLight(0xff3a22, 0.9); red.position.set(6, -2, -5); scene.add(red);
 
   const M = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Vector3(), ONE = new T.Vector3(1, 1, 1), UP = new T.Vector3(0, 1, 0), QF = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -Math.PI / 2), QQ = new T.Quaternion();
-  return { scene, wall, words, motes, leak, door, slab, blimp, search, flare, dr, town, road,
+  return { scene, shaft, wall, words, motes, leak, door, slab, blimp, search, flare, dr, town, road,
     tick(t) {
       words.rotation.z = -t * Math.PI / 60; motes.position.y = Math.sin(t * 0.2) * 0.4; motes.position.x = Math.cos(t * 0.13) * 0.3;
       fleet.forEach((c, i) => { const p = ((c.off + t * c.v) % 400 - 200) * c.side, l = c.lane + c.side * 4; const f = (d, y, h) => { c.along ? E.set(p + d * c.side, y, l + CZ) : E.set(-l, y, p + d * c.side + CZ); Q.setFromAxisAngle(UP, c.along ? c.side * Math.PI / 2 : c.side > 0 ? 0 : Math.PI); h ? QQ.copy(Q).multiply(QF) : QQ.copy(Q); return M.compose(E, QQ, ONE); }; cars.setMatrixAt(i, f(0, 1, 0)); lamps.setMatrixAt(i, f(7, 0.4, 1)); tails.setMatrixAt(i, f(-3, 0.5, 1)); });
