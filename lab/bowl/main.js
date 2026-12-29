@@ -1,5 +1,6 @@
 // Human bowling — a physics test. The crowd is IM HIT's dummy, ten or more at a time (crowd.js); this file
-// is the picture, the two things you can do to them (a boulder from a slingshot, a pistol), and the count.
+// is the picture, the two things you can do to them (a boulder from a slingshot, a pistol), and the rules:
+// a frame gives you two boulders and three bullets, and a dummy only scores once he is down for good.
 import * as THREE from './vendor/three.min.js';
 import { createWorld, TOOLS, PARTS, LANE, groundY } from './crowd.js';
 import { createSound } from './sound.js';
@@ -9,6 +10,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const FLUID = { particle: 0x9a1016, ground: 0x7c0d12, soak: 0x6a0f12, mark: 0x3d0508 };   // what comes out of them
 const PIN = 0xefe9dc, STRIPE = 0xc8281e, DARK = 0x23272c, HAZARD = 0xff7a1a, CONCRETE = 0x8d949b, SKY = 0x2b3540;
 const MAXN = 21, NP = PARTS.length;
+const RULES = { frames: 5, boulders: 2, bullets: 3 };
 const SLING = { x: -9.2, y: 1.25, post: 0.95, top: 1.72 }, BALL = { r: 0.42, mass: 110, slow: 7, fast: 20, loft: 0.087 };
 
 async function loadJolt() { return await (await import('./vendor/jolt-physics.wasm.js')).default(); }
@@ -189,7 +191,7 @@ function start(Jolt) {
   function drawSling() {
     const back = pull.on ? 0.2 + 1.25 * pull.power : 0;
     pouch.set(SLING.x - Math.cos(pull.yaw) * back, SLING.y - 0.1 * back, -Math.sin(pull.yaw) * back);
-    loaded.visible = reload <= 0; loaded.position.copy(pouch);
+    loaded.visible = reload <= 0 && (game.free || game.boulders > 0); loaded.position.copy(pouch);
     stretch(bands[0], tipA.set(SLING.x, SLING.top - 0.06, -SLING.post), pouch); stretch(bands[1], tipB.set(SLING.x, SLING.top - 0.06, SLING.post), pouch);
     dots.visible = pull.on && pull.power > 0.08;
     if (dots.visible) {
@@ -199,9 +201,10 @@ function start(Jolt) {
     }
   }
   function fire(power, yaw) {
+    if (!game.free) { if (game.phase !== 'play' || game.boulders <= 0) return deny('tool-sling'); game.boulders--; }
     const k = nextBall; nextBall = (nextBall + 1) % balls.length;
     balls[k].launch([SLING.x, SLING.y, 0], aimOf(power, yaw)); ballMeshes[k].visible = true;
-    flight = { k, t: 0, met: false }; reload = 0.9; stats.balls++; view = 'follow'; quiet = 0; allDown = false;
+    flight = { k, t: 0, met: false }; reload = 0.9; stats.balls++; view = 'follow'; quiet = 0; showAmmo();
     sfx.play('whoosh', { vol: 0.8, ui: true }); sfx.play('shove', { vol: 0.5 });
   }
 
@@ -230,6 +233,7 @@ function start(Jolt) {
   }
   const tracer = new THREE.Mesh(new THREE.BoxGeometry(1, 0.012, 0.012), new THREE.MeshBasicMaterial({ color: 0xfff1c9, transparent: true, opacity: 0 })); tracer.frustumCulled = false; scene.add(tracer);
   function shoot(nx, ny) {
+    if (!game.free) { if (game.phase !== 'play' || game.bullets <= 0) return deny('tool-pistol'); game.bullets--; showAmmo(); }
     const hit = pick(nx, ny), end = v2.copy(ro).addScaledVector(rd, hit ? hit.t : 50).clone();
     stretch(tracer, v2.copy(camera.position).add(new THREE.Vector3(0.22, -0.3, 0).applyQuaternion(camera.quaternion)).clone(), end); tracer.material.opacity = 0.9;
     stats.shots++; sfx.play('pistol', { vol: 0.95 });
@@ -268,8 +272,26 @@ function start(Jolt) {
 
   // ---- what happened -----------------------------------------------------------------
   const stats = { balls: 0, shots: 0 };
-  let hitSlow = 0, timeScale = 1, quiet = 0, allDown = false, count = 10, stepsHeard = 0;
-  const standing = (d) => d.state.alive && !d.state.ko && d.state.mode === 'balance' && pose[(d.index * NP) * 7 + 1] > -1;
+  let hitSlow = 0, timeScale = 1, quiet = 0, count = 10, stepsHeard = 0;
+  // phase: play (you still have something to throw) | count (nothing left: who stays down?) | done (the card is up)
+  const game = { free: false, frame: 1, scores: [], boulders: RULES.boulders, bullets: RULES.bullets, phase: 'play', countT: 0, holdT: 0, fast: false, best: 0 };
+  try { game.best = +localStorage.getItem('bowl.best') || 0; } catch { /* private window: no best kept */ }
+  function deny(id) { sfx.play('deny', { ui: true, vol: 0.4 }); const el = $(id); el.classList.remove('nudge'); void el.offsetWidth; el.classList.add('nudge'); return null; }
+  function showAmmo() {
+    const pips = (have, of) => game.free ? '∞' : '●'.repeat(have) + '○'.repeat(of - have);
+    $('ammo-sling').textContent = pips(game.boulders, RULES.boulders); $('ammo-pistol').textContent = pips(game.bullets, RULES.bullets);
+    $('tool-sling').classList.toggle('empty', !game.free && game.boulders <= 0); $('tool-pistol').classList.toggle('empty', !game.free && game.bullets <= 0);
+  }
+  // Where one of them stands with the referee. Only `out` scores: dead, out cold, over the edge, or down with
+  // nothing left to get up with. `down` is on the ground and may yet try; `rising` is trying right now.
+  function status(d) {
+    const S = d.state;
+    if (pose[d.index * NP * 7 + 1] < -1.2 || !S.alive || S.ko) return 'out';
+    if (S.mode === 'balance') return 'up';
+    if (S.mode === 'down') return S.spent ? 'out' : 'down';
+    return S.mode === 'rise' || S.mode === 'kneel' && d.ctl.gettingUp ? 'rising' : 'falling';
+  }
+  const standing = (d) => status(d) === 'up';
   function handle(events) {
     for (const e of events) {
       const d = world.dummies[e.who], S = d.state;
@@ -292,25 +314,81 @@ function start(Jolt) {
       else if (e.type === 'out') callout('Out cold', e.pos, true, 0.55);
       else if (e.type === 'rise') { sfx.play('grunt', { vol: 0.3, pan: panOf(e.pos), rate: 0.9 }); sfx.play('scuff', { vol: 0.3, pan: panOf(e.pos) }); quiet = 0; }
       else if (e.type === 'up') callout('Back on his feet', e.pos, true, 0.9);
-      else if (e.type === 'gaveout') sfx.play('groan', { vol: 0.35, pan: panOf(e.pos) });
+      else if (e.type === 'gaveout') { sfx.play('groan', { vol: 0.35, pan: panOf(e.pos) }); callout('Stayed down', e.pos, false, 0.5); }
       else if (e.type === 'kneel') { sfx.play('knees', { vol: 0.6, pan: panOf(e.pos) }); sfx.play('groan', { vol: 0.32, pan: panOf(e.pos), delay: 0.1 }); }
       else if (e.type === 'dead' && e.cause === 'Bled out') callout('Bled out', e.pos, true, 0.5);
       else if (e.type === 'dead' && e.cause === 'Headshot') callout('Headshot', e.pos, true, 0.5);
     }
   }
+  const T = { out: 0, maybe: 0, up: 0, busy: false, drama: false };
+  const tags = world.dummies.map(() => { const el = document.createElement('div'); el.className = 'tag'; el.textContent = 'Getting up'; el.hidden = true; $('app').appendChild(el); return el; });
   function tally() {
-    let down = 0;
+    T.out = T.maybe = T.up = 0; T.busy = T.drama = false;
     for (const d of world.dummies) {
-      if (!d.present) continue;
-      const me = seen[d.index], y = pose[(d.index * NP) * 7 + 1];
-      if (!me.over && y < -1.2) { me.over = true; callout('Over the edge', [pose[d.index * NP * 7], 0.2, pose[d.index * NP * 7 + 2]], true, 0.6); }
-      if (!standing(d)) down++;
+      const me = seen[d.index];
+      if (!d.present) { me.status = ''; continue; }
+      if (!me.over && pose[d.index * NP * 7 + 1] < -1.2) { me.over = true; callout('Over the edge', [pose[d.index * NP * 7], 0.2, pose[d.index * NP * 7 + 2]], true, 0.6); }
+      const st = status(d);
+      if (st === 'out') { T.out++; if (me.status && me.status !== 'out') sfx.play('click', { ui: true, vol: 0.5 }); }
+      else if (st === 'up') { T.up++; if (d.state.touched && !d.state.rest) T.busy = true; }           // on his feet, but not finished moving or bleeding
+      else { T.maybe++; T.busy = T.drama = true; }
+      me.status = st;
     }
-    $('down').textContent = down; $('of').textContent = '/ ' + count;
-    $('stats').textContent = `${stats.balls} ${stats.balls === 1 ? 'boulder' : 'boulders'} · ${stats.shots} ${stats.shots === 1 ? 'shot' : 'shots'}`;
-    if (down === count && !allDown && stats.balls + stats.shots > 0) { allDown = true; $('banner').textContent = stats.balls === 1 && stats.shots === 0 ? 'STRIKE' : 'ALL DOWN'; $('banner').hidden = false; sfx.play('goal', { ui: true, vol: 0.5 }); setTimeout(() => { $('banner').hidden = true; }, 2600); }
-    if (down < count) allDown = false;
-    return down;
+    $('down').textContent = T.out;
+    $('stats').textContent = T.maybe ? `${T.maybe} down, may get up` : `${T.up} standing`;
+    $('where').textContent = game.free ? 'FREE PLAY' : `FRAME ${game.frame} / ${RULES.frames} · TOTAL ${game.scores.reduce((a, b) => a + b, 0)}`;
+    return T.out;
+  }
+  // a tag over anybody who is on his way back up, so you can see what you are about to lose
+  function stepTags() {
+    for (const d of world.dummies) {
+      const el = tags[d.index], on = seen[d.index].status === 'rising';
+      if (el.hidden === on) el.hidden = !on;
+      if (!on) continue;
+      const o = (d.index * NP + 2) * 7; v1.set(pose[o], pose[o + 1] + 0.3, pose[o + 2]).project(camera);
+      el.style.transform = `translate(-50%, -100%) translate(${((v1.x * 0.5 + 0.5) * canvas.clientWidth).toFixed(1)}px, ${((-v1.y * 0.5 + 0.5) * canvas.clientHeight).toFixed(1)}px)`;
+    }
+  }
+  // The referee. Once you have nothing left (or call it), nobody is scored until everybody has finished:
+  // the ones on the ground have got up or given up, the ones bleeding have stopped or dropped.
+  function referee(dt) {
+    game.fast = false;
+    if (game.free || game.phase === 'done') return;
+    const rolling = balls.some((b) => { if (!b.live) return false; const v = b.velocity(); return Math.hypot(v[0], v[1], v[2]) > 0.8 && b.transform(xf)[1] > -1; });
+    if (game.phase === 'play' && (T.out === count || game.boulders <= 0 && game.bullets <= 0) && reload <= 0.3) startCount();
+    if (game.phase !== 'count') return;
+    game.countT += dt;
+    game.holdT = !T.busy && !rolling ? game.holdT + dt : 0;
+    game.fast = !T.drama && !rolling && game.countT > 2.5;           // only waiting on somebody to bleed: do not make the player sit through it
+    if (game.holdT > 1.3 || game.countT > 75) endFrame();
+  }
+  function startCount() {
+    if (game.phase !== 'play') return;
+    game.phase = 'count'; game.countT = game.holdT = 0; pull.on = false; view = 'watch';
+    $('hint').textContent = 'The count. Who stays down?'; $('rack').hidden = true;
+  }
+  function endFrame() {
+    tally();
+    const all = T.out === count, bonus = all ? game.boulders * 2 + game.bullets : 0, strike = all && stats.balls === 1 && stats.shots === 0, score = T.out + bonus, last = game.frame === RULES.frames;
+    game.scores.push(score); game.phase = 'done'; game.fast = false;
+    const total = game.scores.reduce((a, b) => a + b, 0);
+    $('result-label').textContent = `Frame ${game.frame} of ${RULES.frames}`;
+    $('result-score').textContent = T.out;
+    $('result-word').textContent = strike ? 'STRIKE' : all ? 'ALL TEN' : T.out === 1 ? 'down for good' : 'down for good';
+    $('result-note').textContent = (bonus ? `+${bonus} for what you had left · ` : T.up ? `${T.up} still on ${T.up === 1 ? 'his' : 'their'} feet · ` : '') + `total ${total}`;
+    $('result-frames').innerHTML = Array.from({ length: RULES.frames }, (_, i) => `<li${i === game.frame - 1 ? ' class="now"' : ''}>${game.scores[i] ?? ''}</li>`).join('');
+    if (last) {
+      const best = total > game.best; if (best) { game.best = total; try { localStorage.setItem('bowl.best', String(total)); } catch { /* not kept */ } }
+      $('result-note').textContent += best ? ' · your best game' : ` · best ${game.best}`;
+    }
+    $('result-next').textContent = last ? 'New game' : 'Next frame';
+    $('result').hidden = false; $('result-next').focus({ preventScroll: true });
+    sfx.play(all ? 'goal' : 'stamp', { ui: true, vol: 0.5 });
+  }
+  function nextFrame() {
+    if (game.phase !== 'done') return;
+    if (game.frame === RULES.frames) { game.frame = 1; game.scores = []; } else game.frame++;
+    rack();
   }
   function rack(n = count) {
     count = n; const rows = Math.round((Math.sqrt(8 * n + 1) - 1) / 2); let k = 0;
@@ -320,8 +398,10 @@ function start(Jolt) {
     for (const d of world.dummies) paint(d);
     balls.forEach((b, i) => { b.park(); ballMeshes[i].visible = false; });
     marks.length = 0; decals.count = 0; decalNext = 0; blood.clear(); dust.clear();
-    stats.balls = stats.shots = 0; flight = null; reload = 0; allDown = false; hitSlow = 0; quiet = 9; $('banner').hidden = true;
-    view = tool === 'sling' ? 'aim' : 'watch'; $('crowd').textContent = n + ' dummies';
+    stats.balls = stats.shots = 0; flight = null; reload = 0; hitSlow = 0; quiet = 9;
+    game.boulders = RULES.boulders; game.bullets = RULES.bullets; game.phase = 'play'; game.fast = false;
+    $('result').hidden = true; $('rack').hidden = false; $('rack').textContent = game.free ? 'Set them up again' : 'Call it'; $('crowd').hidden = !game.free; $('crowd').textContent = n + ' dummies'; $('free').setAttribute('aria-pressed', String(game.free));
+    setTool('sling'); showAmmo();
     syncBodies(); tally();
   }
 
@@ -348,14 +428,14 @@ function start(Jolt) {
     tool = t; pull.on = false;
     view = t === 'sling' ? (flight && flight.t < 2 ? 'follow' : 'aim') : 'watch';
     $('tool-sling').setAttribute('aria-pressed', String(t === 'sling')); $('tool-pistol').setAttribute('aria-pressed', String(t === 'pistol'));
-    $('hint').textContent = t === 'sling' ? 'Drag down to pull back, sideways to aim. Let go.' : 'Tap a dummy to shoot him. Drag to look around.';
+    if (game.phase !== 'count') $('hint').textContent = t === 'sling' ? 'Drag down to pull back, sideways to aim. Let go.' : 'Tap a dummy to shoot him. Drag to look around.';
     canvas.style.cursor = t === 'pistol' ? 'crosshair' : 'grab';
   }
   let drag = null;
   const audio = () => sfx.unlock();
   canvas.addEventListener('pointerdown', (e) => {
     audio(); drag = { x: e.clientX, y: e.clientY, moved: false, id: e.pointerId }; canvas.setPointerCapture(e.pointerId);
-    if (tool === 'sling') { view = 'aim'; if (reload <= 0) { pull.on = true; pull.power = 0; pull.yaw = 0; pull.sx = e.clientX; pull.sy = e.clientY; sfx.play('scuff', { vol: 0.2, ui: true }); } }
+    if (tool === 'sling' && (game.free || game.phase === 'play')) { view = 'aim'; if (!game.free && game.boulders <= 0) deny('tool-sling'); else if (reload <= 0) { pull.on = true; pull.power = 0; pull.yaw = 0; pull.sx = e.clientX; pull.sy = e.clientY; sfx.play('scuff', { vol: 0.2, ui: true }); } }
   });
   canvas.addEventListener('pointermove', (e) => {
     if (!drag || drag.id !== e.pointerId) return;
@@ -377,10 +457,12 @@ function start(Jolt) {
   canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
   canvas.addEventListener('wheel', (e) => { cam.dist = clamp(cam.dist * (1 + Math.sign(e.deltaY) * 0.08), 3.5, 15); e.preventDefault(); }, { passive: false });
   $('tool-sling').addEventListener('click', () => { audio(); setTool('sling'); }); $('tool-pistol').addEventListener('click', () => { audio(); setTool('pistol'); });
-  $('rack').addEventListener('click', () => { audio(); rack(); sfx.play('stamp', { ui: true, vol: 0.4 }); });
+  $('rack').addEventListener('click', () => { audio(); if (game.free) { rack(); sfx.play('stamp', { ui: true, vol: 0.4 }); } else if (stats.balls + stats.shots === 0) deny('rack'); else startCount(); });
   $('crowd').addEventListener('click', () => { audio(); rack({ 10: 15, 15: 21, 21: 10 }[count]); });
+  $('free').addEventListener('click', () => { audio(); game.free = !game.free; game.frame = 1; game.scores = []; rack(10); });
+  $('result-next').addEventListener('click', () => { audio(); nextFrame(); });
   $('sound').addEventListener('click', () => { audio(); sfx.setMuted(!sfx.muted); $('sound').textContent = sfx.muted ? 'Sound off' : 'Sound on'; });
-  addEventListener('keydown', (e) => { if (e.target.closest('button')) return; if (e.key === '1') setTool('sling'); else if (e.key === '2') setTool('pistol'); else if (e.key === ' ') { e.preventDefault(); setTool(tool === 'sling' ? 'pistol' : 'sling'); } else if (e.key === 'r' || e.key === 'R') rack(); });
+  addEventListener('keydown', (e) => { if (e.target.closest('button')) return; if (e.key === '1') setTool('sling'); else if (e.key === '2') setTool('pistol'); else if (e.key === ' ') { e.preventDefault(); setTool(tool === 'sling' ? 'pistol' : 'sling'); } else if ((e.key === 'r' || e.key === 'R') && game.free) rack(); else if (e.key === 'Enter') nextFrame(); });
 
   function resize() { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 54 : 42; camera.updateProjectionMatrix(); }
   addEventListener('resize', resize);
@@ -389,9 +471,9 @@ function start(Jolt) {
   let last = performance.now(), manual = false, fps = 60, physMs = 0, hudT = 0, slowT = 0;
   function tick(real, draw = true) {
     hitSlow = Math.max(0, hitSlow - real);
-    const goal = hitSlow > 0.5 ? 0.18 : hitSlow > 0 ? 0.18 + (1 - hitSlow / 0.5) * 0.82 : 1;
+    const goal = hitSlow > 0.5 ? 0.18 : hitSlow > 0 ? 0.18 + (1 - hitSlow / 0.5) * 0.82 : game.fast ? 3 : 1;
     timeScale += (goal - timeScale) * Math.min(1, real * 14);
-    const simDt = Math.min(real * timeScale, 5 / 120), n = Math.max(1, Math.ceil(simDt * 120 - 1e-6)), p0 = performance.now();
+    const simDt = Math.min(real * timeScale, (game.fast ? 6.2 : 5) / 120), n = Math.max(1, Math.ceil(simDt * 120 - 1e-6)), p0 = performance.now();
     sfx.setSlow(Math.min(1, timeScale)); stepsHeard = 0;
     if (simDt > 1e-5) for (let i = 0; i < n; i++) handle(world.step(simDt / n));
     physMs += (performance.now() - p0 - physMs) * 0.08;
@@ -399,11 +481,13 @@ function start(Jolt) {
     balls.forEach((b, i) => { if (!b.live) return; b.transform(xf); ballMeshes[i].position.set(xf[0], xf[1], xf[2]); ballMeshes[i].quaternion.set(xf[3], xf[4], xf[5], xf[6]); });
     reload = Math.max(0, reload - simDt); quiet += simDt;
     if (flight) { flight.t += simDt; if (view === 'follow' && (flight.t > 2.4 || ballMeshes[flight.k].position.x > 3.5 || ballMeshes[flight.k].position.y < -1)) view = 'watch'; }
-    if (tool === 'sling' && view === 'watch' && quiet > 2.2 && flight && flight.t > 3.5) view = 'aim';     // it has calmed down: back behind the slingshot
+    if (tool === 'sling' && view === 'watch' && quiet > 2.2 && flight && flight.t > 3.5 && game.phase === 'play') view = 'aim';     // it has calmed down: back behind the slingshot
+    // out of one thing: you are handed the other
+    if (!game.free && game.phase === 'play' && view !== 'follow' && !pull.on) { if (tool === 'sling' && game.boulders <= 0 && game.bullets > 0 && reload <= 0) setTool('pistol'); else if (tool === 'pistol' && game.bullets <= 0 && game.boulders > 0 && hitSlow <= 0) setTool('sling'); }
     drawSling(); tracer.material.opacity = Math.max(0, tracer.material.opacity - real * 5);
-    updateCamera(real); stepCallouts(real);
+    updateCamera(real); stepCallouts(real); stepTags();
     hudT += real;
-    if (hudT > 0.15) { hudT = 0; tally(); $('perf').textContent = `${Math.round(fps)} fps · physics ${physMs.toFixed(1)} ms`; }
+    if (hudT > 0.15) { tally(); referee(hudT); hudT = 0; $('perf').textContent = `${Math.round(fps)} fps · physics ${physMs.toFixed(1)} ms`; }
     if (draw) renderer.render(scene, camera);
   }
   function frame(now) {
@@ -420,7 +504,7 @@ function start(Jolt) {
 
   // Handle for tests and recordings.
   window.__bowl = {
-    world, stats, fire, rack, setTool, shoot, pick, tally, cam,
+    world, stats, fire, rack, setTool, shoot, pick, tally, cam, game, T, status, nextFrame, startCount,
     get view() { return view; }, get tool() { return tool; }, get perf() { return { fps, physMs, ratio }; },
     standing: () => world.dummies.filter((d) => d.present && standing(d)).length,
     screen(d, name) { const i = PARTS.findIndex((p) => p.name === name), o = (d * NP + i) * 7; v1.set(pose[o], pose[o + 1], pose[o + 2]).project(camera); return [v1.x, v1.y]; },

@@ -9,7 +9,7 @@
 <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<title>Human bowling (physics test) — SQUIDZOMBIE lab</title>
+<title>Human bowling — SQUIDZOMBIE lab</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap">
 <style>
   /* One committed look, shared with IM HIT: a concrete yard at dusk. */
@@ -30,7 +30,11 @@
   .util, .tool { min-height: 44px; padding: 6px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
   .util { font-size: 12px; font-weight: 600; letter-spacing: 0.04em; }
   .tool { font: 700 19px/1 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; padding: 8px 18px; }
-  .tool small { display: block; font: 500 10px/1.3 var(--font-data); letter-spacing: 0.04em; color: var(--ink-dim); text-transform: none; margin-top: 3px; }
+  .tool small { display: block; font: 500 13px/1 var(--font-data); letter-spacing: 0.18em; color: var(--ink); margin-top: 5px; min-height: 13px; }
+  .tool.empty { opacity: 0.45; }
+  .util[aria-pressed="true"] { border-color: var(--hazard); color: var(--hazard); }
+  .nudge { animation: nudge 0.3s; }
+  @keyframes nudge { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
   .tool[aria-pressed="true"] { border-color: var(--hazard); color: var(--hazard); }
   .util:focus-visible, .tool:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   .top { top: max(12px, env(safe-area-inset-top, 0px)); left: var(--gl); right: var(--gr); display: flex; align-items: flex-start; gap: 10px; }
@@ -39,35 +43,55 @@
   .score span { font: 700 20px/1 var(--font-display); color: var(--ink-dim); margin-left: 4px; }
   .score em { display: block; font: 500 11px/1.2 var(--font-data); font-style: normal; color: var(--ink-dim); margin-top: 5px; }
   .score i { display: block; font: 700 11px/1 var(--font-display); font-style: normal; letter-spacing: 0.14em; color: var(--hazard); margin-bottom: 4px; }
-  .right { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; max-width: 60%; }
-  #perf { flex-basis: 100%; text-align: right; font: 500 11px/1 var(--font-data); color: var(--ink-dim); pointer-events: none; }
+  .score { flex: 0 0 auto; white-space: nowrap; }
+  .right { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  #perf { position: absolute; left: var(--gl); bottom: calc(max(14px, env(safe-area-inset-bottom, 0px)) + 62px); margin: 0; font: 500 11px/1 var(--font-data); color: var(--ink-dim); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7); pointer-events: none; }
   .dock { left: var(--gl); right: var(--gr); bottom: max(14px, env(safe-area-inset-bottom, 0px)); display: flex; align-items: flex-end; gap: 8px; }
   #hint { position: absolute; left: 0; right: 0; top: calc(max(12px, env(safe-area-inset-top, 0px)) + 104px); margin: 0; text-align: center; font-size: 13px; color: var(--ink); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7); pointer-events: none; padding: 0 16px; }
   #rack { margin-left: auto; }
-  #banner { position: absolute; left: 0; right: 0; top: 30%; text-align: center; font: 900 clamp(56px, 13vw, 150px)/1 var(--font-display); letter-spacing: 0.06em; color: var(--hazard); text-shadow: 0 4px 0 #1b1206, 0 0 40px rgba(0, 0, 0, 0.5); pointer-events: none; }
+  .tag { position: absolute; left: 0; top: 0; font: 700 13px/1 var(--font-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--hazard-ink); background: var(--hazard); padding: 4px 7px 3px; border-radius: 3px; pointer-events: none; white-space: nowrap; animation: pulse 0.5s infinite alternate; }
+  @keyframes pulse { to { opacity: 0.55; } }
+  #result { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); width: min(340px, calc(100% - 40px)); background: #1b2128; border: 1px solid var(--line); border-radius: 6px; padding: 18px 20px 20px; text-align: center; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5); }
+  #result p { margin: 0; }
+  #result-label { font: 700 13px/1 var(--font-display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--hazard); }
+  #result .big { margin: 8px 0 6px; } #result .big b { font: 900 84px/0.95 var(--font-display); display: block; } #result .big span { font: 700 22px/1 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; }
+  #result-note { font: 500 12px/1.4 var(--font-data); color: var(--ink-dim); }
+  #result-frames { list-style: none; display: flex; gap: 6px; justify-content: center; padding: 0; margin: 14px 0 16px; }
+  #result-frames li { width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 4px; display: grid; place-items: center; font: 700 20px/1 var(--font-display); }
+  #result-frames li.now { border-color: var(--hazard); color: var(--hazard); }
+  .next { min-height: 46px; width: 100%; background: var(--hazard); color: var(--hazard-ink); border: 0; border-radius: 4px; cursor: pointer; font: 700 20px/1 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; }
+  .next:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { .tag, .nudge { animation: none; } }
   .callout { position: absolute; left: 0; top: 0; font: 700 14px/1 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85); pointer-events: none; white-space: nowrap; }
   .callout.big { font-size: 20px; color: var(--hazard); }
   #loading { position: absolute; inset: 0; display: grid; place-items: center; background: var(--sky); font: 700 22px var(--font-display); letter-spacing: 0.1em; text-transform: uppercase; }
-  @media (max-width: 520px) { .score b { font-size: 34px; } .tool { font-size: 16px; padding: 8px 12px; } .tool small { display: none; } #hint { font-size: 12px; } }
+  @media (max-width: 520px) { .score { padding: 7px 10px 8px; } .score b { font-size: 34px; } .score span { font-size: 15px; margin-left: 2px; } .util { padding: 6px 10px; } .tool { font-size: 16px; padding: 8px 12px; } #hint { font-size: 12px; top: calc(max(12px, env(safe-area-inset-top, 0px)) + 122px); } #result { top: 50%; } }
 </style>
 </head>
 <body>
 <div id="app">
   <canvas id="view" aria-label="A concrete bowling lane with test dummies standing where the pins would be. Contains blood."></canvas>
   <div class="hud top">
-    <div class="score" aria-live="polite"><i>HUMAN BOWLING · PHYSICS TEST</i><b id="down">0</b><span id="of">/ 10</span> <span>down</span><em id="stats">0 boulders · 0 shots</em></div>
+    <div class="score" aria-live="polite"><i id="where">FRAME 1 / 5 · TOTAL 0</i><b id="down">0</b> <span>down for good</span><em id="stats">10 standing</em></div>
     <div class="right">
-      <button class="util" id="crowd" type="button">10 dummies</button>
+      <button class="util" id="crowd" type="button" hidden>10 dummies</button>
+      <button class="util" id="free" type="button" aria-pressed="false">Free play</button>
       <button class="util" id="sound" type="button">Sound on</button>
-      <div id="perf"></div>
     </div>
   </div>
-  <div id="banner" hidden></div>
+  <div id="result" role="dialog" aria-labelledby="result-label" hidden>
+    <p id="result-label"></p>
+    <p class="big"><b id="result-score"></b><span id="result-word"></span></p>
+    <p id="result-note"></p>
+    <ol id="result-frames" aria-label="Frames so far"></ol>
+    <button class="next" id="result-next" type="button">Next frame</button>
+  </div>
   <p id="hint"></p>
+  <p id="perf"></p>
   <div class="hud dock">
-    <button class="tool" id="tool-sling" type="button" aria-pressed="true">Boulder<small>key 1</small></button>
-    <button class="tool" id="tool-pistol" type="button" aria-pressed="false">Pistol<small>key 2</small></button>
-    <button class="util" id="rack" type="button">Set them up again</button>
+    <button class="tool" id="tool-sling" type="button" aria-pressed="true">Boulder<small id="ammo-sling" aria-label="boulders left"></small></button>
+    <button class="tool" id="tool-pistol" type="button" aria-pressed="false">Pistol<small id="ammo-pistol" aria-label="bullets left"></small></button>
+    <button class="util" id="rack" type="button">Call it</button>
   </div>
   <div id="loading">Setting them up</div>
 </div>
